@@ -210,3 +210,206 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 4. **Given** a duplicate callback is received, **when** the system ignores it, **then** the duplicate callback is logged.
 
 ---
+### US-FR-15 — Support Multiple Billers with Different Formats
+
+**Related requirement:** FR-15  
+**As a** customer, **I want** to pay bills to ElectroCo, AquaCo, and TopUpNet, **so that** I can pay electricity, water, and mobile top-up bills from one place.  
+**Priority:** Must
+
+**Acceptance Criteria**
+
+1. **Given** a customer selects ElectroCo, AquaCo, or TopUpNet, **when** they run an inquiry or payment, **then** the system communicates with that biller using its own protocol and data format (REST/JSON, SOAP-style XML, or asynchronous REST/JSON) without the customer needing to know the difference.
+2. **Given** a biller returns a response in its own field names and error codes, **when** the system receives it, **then** the system translates it into one common internal result before it is used by the rest of the system.
+3. **Given** one biller is unavailable or failing, **when** a customer pays a bill for a different biller, **then** that payment is processed normally.
+4. **Given** a new biller is added, **when** the system is updated, **then** only a new integration and configuration are added and the existing modules are unchanged.
+
+### US-FR-16 — Calculate Service Fees
+
+**Related requirement:** FR-16  
+**As a** customer, **I want** the service fee to be calculated correctly according to the biller and amount, **so that** I know exactly what I will be charged.  
+**Priority:** Must
+
+**Acceptance Criteria**
+
+1. **Given** a bill for electricity or water, **when** the fee is calculated, **then** the fee is a fixed 2.50 EGP.
+2. **Given** a mobile top-up bill, **when** the fee is calculated, **then** the fee is 1.5% of the amount with a minimum of 1 EGP.
+3. **Given** an internet bill, **when** the fee is calculated, **then** the fee is 2 EGP for amounts up to 200 EGP and 4 EGP for amounts above 200 EGP.
+4. **Given** a promotion is configured for one biller with a start date and an end date, **when** a payment for that biller is made within the promotion period, **then** the service fee is 0.
+5. **Given** a payment date outside the promotion period or a payment for another biller, **when** the fee is calculated, **then** the normal fee rule applies.
+6. **Given** any fee calculation, **when** the result is produced, **then** all amounts are calculated with exact decimal types and not floating-point numbers.
+
+### US-FR-17 — Agent Pays on Behalf of a Customer and Earns Commission
+
+**Related requirement:** FR-17  
+**As an** agent, **I want** to pay a bill on behalf of a customer and earn a commission, **so that** I am rewarded for serving customers at my PayLink terminal.  
+**Priority:** Should
+
+**Acceptance Criteria**
+
+1. **Given** an authenticated agent and a customer who wants to pay a bill, **when** the agent submits the payment through their terminal, **then** the system processes the payment and records the agent as the one who made it.
+2. **Given** an agent payment reaches the Completed state, **when** the payment is completed, **then** the system credits the agent's wallet with a commission of 40% of the service fee.
+3. **Given** an agent payment that does not reach the Completed state, **when** the payment is Rejected, Failed, or Refunded, **then** no commission is credited to the agent.
+4. **Given** a payment made directly by a customer without an agent, **when** the payment completes, **then** no agent commission is created.
+5. **Given** a commission is credited, **when** it is recorded, **then** the system creates a ledger entry for the agent's wallet.
+
+### US-FR-18 — Reject Payments Above Single-Payment and Daily Limits
+
+**Related requirement:** FR-18  
+**As a** customer, **I want** payments that exceed the allowed limits to be rejected with a clear reason, **so that** I understand why a payment did not proceed.  
+**Priority:** Must
+
+**Acceptance Criteria**
+
+1. **Given** a payment amount below 5 EGP or above 10,000 EGP, **when** the customer submits the payment, **then** the system rejects the payment and states that the single-payment limit was not respected.
+2. **Given** a Basic customer whose payments for the day plus the new payment would exceed 5,000 EGP, **when** the customer submits the payment, **then** the system rejects the payment and states that the daily limit was exceeded.
+3. **Given** a Verified customer whose payments for the day plus the new payment would exceed 30,000 EGP, **when** the customer submits the payment, **then** the system rejects the payment and states that the daily limit was exceeded.
+4. **Given** a payment is rejected because of a limit, **when** the rejection is recorded, **then** the payment state is Rejected, no funds are held, and the biller is not called.
+5. **Given** the limit values are stored in configuration, **when** the limits are checked, **then** the system uses the configured values and not values written in the code.
+
+### US-FR-19 — Block Accounts That Exceed the Payment Velocity Rule
+
+**Related requirement:** FR-19  
+**As a** system, **I want** to block an account that makes more than 5 payments in 60 seconds, **so that** suspicious or automated activity is stopped.  
+**Priority:** Should
+
+**Acceptance Criteria**
+
+1. **Given** an account has made 5 payments in the last 60 seconds, **when** it submits a sixth payment within the same 60 seconds, **then** the system rejects the payment and blocks the account for 10 minutes.
+2. **Given** an account is blocked by the velocity rule, **when** it submits a payment during the 10-minute block, **then** the system rejects the payment.
+3. **Given** the 10-minute block period has ended, **when** the account submits a new payment, **then** the velocity block no longer prevents the payment.
+4. **Given** an account has made 5 or fewer payments in 60 seconds, **when** it submits a payment, **then** the velocity rule does not block it.
+
+### US-FR-20 — Search Payments by Reference and View Full History
+
+**Related requirement:** FR-20  
+**As a** support employee, **I want** to search for a payment by its reference and see its full history, **so that** I can answer customer questions and investigate problems.  
+**Priority:** Must
+
+**Acceptance Criteria**
+
+1. **Given** a support employee enters a valid payment reference, **when** they search, **then** the system displays the matching payment.
+2. **Given** a payment is found, **when** the support employee opens it, **then** the system displays its full history, including each state change with its time.
+3. **Given** a payment is found, **when** the support employee opens it, **then** the system also displays the related biller, amount, fee, and any notification results for that payment.
+4. **Given** a reference that does not match any payment, **when** the support employee searches, **then** the system reports that no payment was found.
+5. **Given** a user who is not a support employee, **when** they try to search payments by reference, **then** the system denies access.
+
+### US-FR-21 — Block and Unblock an Account
+
+**Related requirement:** FR-21  
+**As a** support employee, **I want** to block and unblock a customer account, **so that** I can stop misuse and restore access when it is safe.  
+**Priority:** Should
+
+**Acceptance Criteria**
+
+1. **Given** an active customer account, **when** a support employee blocks it, **then** the account is marked as blocked.
+2. **Given** an account is blocked, **when** the customer submits a payment, **then** the system rejects the payment because the account is blocked.
+3. **Given** a blocked customer account, **when** a support employee unblocks it, **then** the account becomes active and can submit payments again.
+4. **Given** a block or unblock action is performed, **when** it is completed, **then** the system records who performed it and when.
+
+### US-FR-22 — Notify Customers on Payment Completion and Failure
+
+**Related requirement:** FR-22  
+**As a** customer, **I want** to receive an SMS and a push message when my payment completes or fails, **so that** I know the result without checking the app.  
+**Priority:** Must
+
+**Acceptance Criteria**
+
+1. **Given** a payment reaches the Completed state, **when** the completion is recorded, **then** the system sends the customer an SMS and a push message using the completion template.
+2. **Given** a payment reaches the Failed state, **when** the failure is recorded, **then** the system sends the customer an SMS and a push message that includes a clear reason for the failure.
+3. **Given** the notification provider is down when a payment completes, **when** the notification cannot be sent, **then** the payment still stays Completed.
+4. **Given** a payment is in the Unknown state, **when** the customer is notified, **then** the message states that the payment is being processed and does not state success or failure.
+
+### US-FR-23 — Retry Failed Notifications
+
+**Related requirement:** FR-23  
+**As a** system, **I want** to retry a failed SMS or email 3 times and then mark it as undelivered, **so that** temporary provider problems do not cause lost messages.  
+**Priority:** Should
+
+**Acceptance Criteria**
+
+1. **Given** an SMS or email fails to send, **when** the failure is detected, **then** the system retries sending it.
+2. **Given** a notification continues to fail, **when** 3 retries have been made, **then** the system stops retrying and marks the notification as undelivered.
+3. **Given** a retry succeeds, **when** the message is sent, **then** the notification is marked as delivered and no more retries are made.
+4. **Given** each send attempt, **when** it succeeds or fails, **then** the system records the attempt and its result.
+
+### US-FR-24 — Edit Fee and Limit Values Without Redeploying
+
+**Related requirement:** FR-24  
+**As an** admin, **I want** to edit fee and limit values without redeploying the system, **so that** business rules can change quickly without a new release.  
+**Priority:** Should
+
+**Acceptance Criteria**
+
+1. **Given** an admin with permission to manage configuration, **when** they save a valid new fee or limit value, **then** the system stores it without restarting or redeploying.
+2. **Given** a configuration value has been changed, **when** a new payment is calculated or checked, **then** the system uses the new value.
+3. **Given** a payment was created before a configuration change, **when** the change is saved, **then** the fee already shown for that payment is not changed.
+4. **Given** an admin enters an invalid value, such as a negative fee or a minimum above the maximum, **when** they try to save it, **then** the system rejects the change and keeps the previous value.
+5. **Given** a user who is not an admin, **when** they try to edit a fee or limit, **then** the system denies access.
+
+### US-FR-25 — Write an Audit Log for Money Movements and Admin Actions
+
+**Related requirement:** FR-25  
+**As a** system, **I want** every money movement and admin action to be written to an audit log, **so that** all financial and administrative activity can be reviewed later.  
+**Priority:** Must
+
+**Acceptance Criteria**
+
+1. **Given** a money movement such as a top-up, hold, release, charge, refund, or commission, **when** it occurs, **then** the system writes an audit record showing who performed it, when it happened, and why.
+2. **Given** an admin action such as adding, editing, or disabling a biller or changing a fee or limit, **when** it is performed, **then** the system writes an audit record with who, when, and what changed.
+3. **Given** an audit record exists, **when** any user or module tries to edit or delete it, **then** the system does not allow the change.
+4. **Given** an operation fails and no money moves, **when** it ends, **then** the system does not write an audit record for a money movement that did not happen.
+
+### US-FR-26 — Produce a Daily Reconciliation Report
+
+**Related requirement:** FR-26  
+**As a** support employee, **I want** the system to compare PayLink's payments with the biller's settlement file each night and produce a report, **so that** I can review any difference.  
+**Priority:** Should
+
+**Acceptance Criteria**
+
+1. **Given** a biller's settlement file is received, **when** the nightly reconciliation runs, **then** the system compares each payment in the file with PayLink's own payment records.
+2. **Given** the settlement file lists a payment that PayLink has as Failed, **when** the comparison finds the difference, **then** the difference is flagged in the reconciliation report for support to review.
+3. **Given** a payment in the Unknown state is listed in the settlement file, **when** reconciliation runs, **then** the payment changes to Completed; **given** it is not listed, **then** the payment changes to Failed.
+4. **Given** the reconciliation finishes, **when** the report is created, **then** it lists matched payments, unmatched payments, and differences, with a date.
+5. **Given** a settlement file is missing or invalid, **when** reconciliation runs, **then** the system reports the problem and does not change any payment.
+
+### US-FR-27 — Request and Approve a Refund of a Completed Payment
+
+**Related requirement:** FR-27  
+**As a** customer, **I want** to request a refund of a completed payment, **so that** I can recover my money when a payment was made by mistake or was wrong.  
+**Priority:** Could
+
+**Acceptance Criteria**
+
+1. **Given** a customer has a Completed payment, **when** they submit a refund request, **then** the system records the request as pending support approval.
+2. **Given** a pending refund request, **when** a support employee approves it, **then** the system returns the payment amount to the customer's wallet and creates the matching ledger entries.
+3. **Given** a pending refund request, **when** a support employee rejects it, **then** no money is returned and the customer is informed of the decision.
+4. **Given** a payment that is not Completed, **when** the customer requests a refund of it, **then** the system does not accept the request.
+5. **Given** a refund has already been approved for a payment, **when** another refund request is made for the same payment, **then** the system does not refund it a second time.
+
+### US-FR-28 — View Daily Totals
+
+**Related requirement:** FR-28  
+**As an** admin, **I want** to view daily totals for payments, fees earned, commissions paid, and failures per biller, **so that** I can monitor the business and detect problems.  
+**Priority:** Could
+
+**Acceptance Criteria**
+
+1. **Given** an admin selects a date, **when** they open the daily summary, **then** the system displays the total number and amount of payments for that day.
+2. **Given** payments completed on the selected date, **when** the summary is shown, **then** it displays the total fees earned and total commissions paid.
+3. **Given** failed payments on the selected date, **when** the summary is shown, **then** it displays the number of failures for each biller.
+4. **Given** no payments were made on the selected date, **when** the summary is requested, **then** the system displays zero totals.
+5. **Given** a user who is not an admin, **when** they request the daily summary, **then** the system denies access.
+
+---
+
+## 4. Non-Functional Requirements
+
+| ID | Quality | Requirement | Measurable Target | How It Is Verified | Priority |
+|---|---|---|---|---|---|
+| NFR-1 | Correctness | The system must never charge a customer twice for one payment and must never let a wallet balance become negative. | **0** double charges and **0** negative balances in all duplicate-request and concurrency tests. | Automated tests for hard cases 1 and 4, plus a concurrency test with many parallel payments from one wallet. | Must |
+| NFR-2 | Performance | The system must process a high payment volume without slowing down or failing. | **100 payments per second** sustained for **1 minute** against the mock billers, with **0** lost or duplicated payments. | Load test run against the mock billers; the report shows the throughput number. | Must |
+| NFR-3 | Resilience | An outage or failure of one biller must not stop payments to other billers. | With one biller completely failing, payments to the other **2** billers continue with a success rate of **100%**. | Automated test where one mock biller is set to fail or time out while payments to the others are sent. | Must |
+| NFR-4 | Modifiability | Adding a new biller must require changes only to the Biller Integration module and configuration. | **0** changed files in the other modules (Accounts and Wallet, Payment Processing, Fees, Notifications, and so on) when a new biller is added. | Review of the file list of the commit or pull request that adds a new biller; the same check is used for the ElectroCo v2 change. | Must |
+| NFR-5 | Auditability | Every money movement must have an audit record. | **100%** of money movements have an audit record containing who, when, and why. | Automated test that compares the number of ledger entries with the number of audit records, and checks that no field is empty. | Must |
+| NFR-6 | Testability | The domain logic must be well covered by automated tests. | At least **70%** line coverage on domain logic, reported on every pipeline run. | Coverage report produced by the GitHub Actions pipeline; the pipeline fails if coverage falls below the target. | Must |
