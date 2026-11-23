@@ -130,9 +130,12 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 
 **Acceptance Criteria**
 
-1. **Given** a customer has selected a biller and supplied the required inquiry information, **when** the inquiry succeeds, **then** the system displays the bill amount returned by the biller.
-2. **Given** a successful bill inquiry, **when** the system presents the inquiry result, **then** it displays the applicable service fee and the total amount before payment.
-3. **Given** a bill inquiry fails, **when** the biller returns an error or does not provide a valid inquiry result, **then** the system does not present the inquiry as a successful bill result.
+1. **Given** a customer has selected ElectroCo or AquaCo and supplied the required inquiry information, **when** the inquiry succeeds, **then** the system displays the bill amount returned by the biller.
+2. **Given** a customer has selected TopUpNet and entered a phone number and an amount, **when** the inputs are valid, **then** the system confirms the phone number and amount (no bill is requested from the biller) and displays the entered amount.
+3. **Given** a successful inquiry for any biller, **when** the system presents the inquiry result, **then** it displays the applicable service fee and the total amount (bill amount plus service fee) before payment.
+4. **Given** a bill inquiry fails, **when** the biller returns an error or does not provide a valid inquiry result, or the TopUpNet inputs are invalid, **then** the system does not present the inquiry as a successful result.
+
+**Note:** NetCo has no live inquiry and is out of scope for this project (see A-29).
 
 ### US-FR-09 — Pay a Bill Using the Wallet
 
@@ -142,9 +145,9 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 
 **Acceptance Criteria**
 
-1. **Given** a customer has a valid bill inquiry and sufficient wallet funds, **when** they confirm the payment, **then** the system starts processing the bill payment from the wallet.
+1. **Given** a customer has a valid bill inquiry and an available balance that covers the total (bill amount plus service fee), **when** they confirm the payment, **then** the system starts processing the bill payment from the wallet.
 2. **Given** a customer confirms a bill payment, **when** the payment request is processed, **then** the system associates the payment with the relevant customer, biller, and payment reference.
-3. **Given** a customer does not have sufficient wallet funds, **when** they attempt to pay the bill, **then** the payment is not sent to the biller.
+3. **Given** a customer whose available balance does not cover the total (bill amount plus service fee), **when** they attempt to pay the bill, **then** the payment is not sent to the biller.
 
 ### US-FR-10 — Handle Repeated Payment Requests Idempotently
 
@@ -157,6 +160,7 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 1. **Given** a payment request has been processed with an idempotency key, **when** the same request is submitted again with the same key, **then** the system returns the original payment result.
 2. **Given** a payment request has already been processed with a particular idempotency key, **when** that key is received again, **then** the system does not create another payment or apply another wallet charge.
 3. **Given** two requests have different idempotency keys, **when** they are submitted, **then** the system treats them as separate requests and processes them according to the payment rules.
+4. **Given** a payment request has been processed with an idempotency key, **when** a request with the same key but different request data is submitted, **then** the system rejects it with a conflict error and does not create a payment or apply any wallet charge.
 
 ### US-FR-11 — Enforce the Payment Life Cycle
 
@@ -169,22 +173,27 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 1. **Given** a payment is Initiated and fraud checks pass and the wallet has sufficient funds, **when** the system processes the payment, **then** its state changes to FundsHeld.
 2. **Given** a payment is Initiated and fraud checks fail or funds are insufficient, **when** the system evaluates the payment, **then** its state changes to Rejected.
 3. **Given** a payment is FundsHeld, **when** the payment request is sent to the biller, **then** its state changes to SentToBiller.
-4. **Given** a payment is SentToBiller, **when** the biller confirms it, **then** its state changes to Completed; **when** the biller refuses it, **then** its state changes to Failed; and **when** no answer is received within the timeout, **then** its state changes to Unknown.
-5. **Given** a payment is Unknown, **when** the biller later confirms the payment, **then** its state changes to Completed; **when** the biller later refuses it or reconciliation finds no payment, **then** its state changes to Failed.
-6. **Given** a payment is Failed, **when** its hold is released to the wallet, **then** its state changes to Refunded.
-7. **Given** a payment is Completed, Rejected, or Refunded, **when** another state transition is requested, **then** the system rejects the transition because these states are final.
+4. **Given** a payment is SentToBiller, **when** the biller confirms it, **then** its state changes to Completed.
+5. **Given** a payment is SentToBiller, **when** the biller refuses it, **then** its state changes to Failed.
+6. **Given** a payment is SentToBiller, **when** no answer is received within the timeout, **then** its state changes to Unknown.
+7. **Given** a payment is Unknown, **when** the biller later confirms the payment (by callback, retry, or settlement file), **then** its state changes to Completed.
+8. **Given** a payment is Unknown, **when** the biller later refuses the payment, **then** its state changes to Failed.
+9. **Given** a payment is Unknown, **when** reconciliation finds no payment at the biller, **then** its state changes to Failed.
+10. **Given** a payment is Failed, **when** its hold is released to the wallet, **then** its state changes to Refunded.
+11. **Given** a payment is Completed, Rejected, or Refunded, **when** another state transition is requested, **then** the system rejects the transition because these states are final.
 
 ### US-FR-12 — Hold Funds Before Calling the Biller and Release Them on Failure
 
 **Related requirement:** FR-12  
-**As a** customer, **I want** the payment amount to be held before PayLink contacts the biller and released if the payment fails, **so that** my wallet is protected from incorrect or incomplete charges.  
+**As a** customer, **I want** the total amount (bill amount plus service fee) to be held before PayLink contacts the biller and released if the payment fails, **so that** my wallet is protected from incorrect or incomplete charges.  
 **Priority:** Must
 
 **Acceptance Criteria**
 
-1. **Given** a payment passes the required checks and the wallet has sufficient funds, **when** PayLink begins the biller payment request, **then** the payment amount is moved from the available balance to the held balance before the biller is called.
+1. **Given** a payment passes the required checks and the wallet has sufficient funds, **when** PayLink begins the biller payment request, **then** the total amount to be held (bill amount plus service fee) is moved from the available balance to the held balance before the biller is called.
 2. **Given** a payment is held and the biller refuses the payment, **when** the system records the payment as Failed, **then** the held amount is released back to the customer's wallet.
 3. **Given** a payment times out and its result is Unknown, **when** the system is still waiting to establish whether the biller received the payment, **then** the held funds remain held and are not automatically refunded.
+4. **Given** two payments from the same wallet arrive at the same moment and the available balance covers only one of them, **when** both are processed, **then** one payment is held and the other is Rejected, and the wallet balance never becomes negative.
 
 ### US-FR-13 — Handle Timed-Out Payments and Retry Inquiries
 
@@ -199,6 +208,7 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 3. **Given** the payment remains Unknown after the first retry, **when** the next retry times are reached, **then** the system re-queries after 5 minutes and then after 15 minutes.
 4. **Given** the payment remains Unknown after the maximum of 3 retries, **when** all retry attempts have been used, **then** the payment waits for reconciliation.
 5. **Given** a payment is Unknown, **when** no confirmed failure has been established, **then** the system keeps the funds held rather than refunding them automatically.
+6. **Given** a TopUpNet payment has been accepted by TopUpNet and is SentToBiller, **when** no callback is received within the configured wait time (15 minutes), **then** the payment changes to Unknown and follows the retry and reconciliation rules.
 
 ### US-FR-14 — Process Asynchronous TopUpNet Callbacks and Ignore Duplicates
 
@@ -212,6 +222,8 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 2. **Given** a payment request has been sent to TopUpNet, **when** TopUpNet sends an asynchronous callback with a valid failed result, **then** the system processes the callback and updates the payment according to the defined payment life cycle.
 3. **Given** the system has already processed a callback for a payment, **when** the same callback is received again, **then** the system ignores the duplicate and does not process the payment result a second time.
 4. **Given** a duplicate callback is received, **when** the system ignores it, **then** the duplicate callback is logged.
+5. **Given** a callback with a missing or invalid shared secret, **when** it is received, **then** the system rejects it and does not change any payment.
+6. **Given** a payment is already in a final state, **when** a further callback arrives, even one carrying a different result, **then** the system ignores it, leaves the payment unchanged, and logs it.
 
 ### US-FR-15 — Support Multiple Billers with Different Formats
 
@@ -236,10 +248,11 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 
 1. **Given** a bill for electricity or water, **when** the fee is calculated, **then** the fee is a fixed 2.50 EGP.
 2. **Given** a mobile top-up bill, **when** the fee is calculated, **then** the fee is 1.5% of the amount with a minimum of 1 EGP.
-3. **Given** an internet bill, **when** the fee is calculated, **then** the fee is 2 EGP for amounts up to 200 EGP and 4 EGP for amounts above 200 EGP.
+3. **Given** an internet bill, **when** the fee is calculated, **then** the fee is 2 EGP for amounts up to and including 200 EGP and 4 EGP for amounts above 200 EGP.
 4. **Given** a promotion is configured for one biller with a start date and an end date, **when** a payment for that biller is made within the promotion period, **then** the service fee is 0.
 5. **Given** a payment date outside the promotion period or a payment for another biller, **when** the fee is calculated, **then** the normal fee rule applies.
 6. **Given** any fee calculation, **when** the result is produced, **then** all amounts are calculated with exact decimal types and not floating-point numbers.
+7. **Given** a percentage fee that has more than 2 decimal places, **when** the fee is calculated, **then** the minimum rule is applied and the result is rounded half-up to 2 decimal places.
 
 ### US-FR-17 — Agent Pays on Behalf of a Customer and Earns Commission
 
@@ -263,11 +276,15 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 
 **Acceptance Criteria**
 
-1. **Given** a payment amount below 5 EGP or above 10,000 EGP, **when** the customer submits the payment, **then** the system rejects the payment and states that the single-payment limit was not respected.
+1. **Given** a bill amount below 5 EGP or above 10,000 EGP, **when** the customer submits the payment, **then** the system rejects the payment and states that the single-payment limit was not respected.
 2. **Given** a Basic customer whose payments for the day plus the new payment would exceed 5,000 EGP, **when** the customer submits the payment, **then** the system rejects the payment and states that the daily limit was exceeded.
 3. **Given** a Verified customer whose payments for the day plus the new payment would exceed 30,000 EGP, **when** the customer submits the payment, **then** the system rejects the payment and states that the daily limit was exceeded.
 4. **Given** a payment is rejected because of a limit, **when** the rejection is recorded, **then** the payment state is Rejected, no funds are held, and the biller is not called.
 5. **Given** the limit values are stored in configuration, **when** the limits are checked, **then** the system uses the configured values and not values written in the code.
+6. **Given** a service has its own minimum or maximum amount in the biller catalog, **when** a payment amount is checked, **then** both the catalog limits and the global limits apply and the stricter limit wins.
+7. **Given** a customer has payments in the FundsHeld, SentToBiller, Unknown, or Completed state today, **when** the daily limit is checked, **then** those payments count toward the daily total.
+8. **Given** a customer has payments in the Rejected, Failed, or Refunded state today, **when** the daily limit is checked, **then** those payments do not count toward the daily total.
+9. **Given** a payment is checked against the limits, **when** the amounts are compared, **then** the bill amount is used and the service fee is not counted.
 
 ### US-FR-19 — Block Accounts That Exceed the Payment Velocity Rule
 
@@ -325,13 +342,13 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 ### US-FR-23 — Retry Failed Notifications
 
 **Related requirement:** FR-23  
-**As a** system, **I want** to retry a failed SMS or email 3 times and then mark it as undelivered, **so that** temporary provider problems do not cause lost messages.  
+**As a** system, **I want** to retry a failed notification (SMS, push, or email where available) 3 times and then mark it as undelivered, **so that** temporary provider problems do not cause lost messages.  
 **Priority:** Should
 
 **Acceptance Criteria**
 
-1. **Given** an SMS or email fails to send, **when** the failure is detected, **then** the system retries sending it.
-2. **Given** a notification continues to fail, **when** 3 retries have been made, **then** the system stops retrying and marks the notification as undelivered.
+1. **Given** a notification on any channel (SMS, push, or email where the customer has an email) fails to send, **when** the failure is detected, **then** the system retries sending it.
+2. **Given** a notification continues to fail, **when** the initial attempt and 3 retries (4 attempts in total) have failed, **then** the system stops retrying and marks the notification as undelivered.
 3. **Given** a retry succeeds, **when** the message is sent, **then** the notification is marked as delivered and no more retries are made.
 4. **Given** each send attempt, **when** it succeeds or fails, **then** the system records the attempt and its result.
 
@@ -372,9 +389,10 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 
 1. **Given** a biller's settlement file is received, **when** the nightly reconciliation runs, **then** the system compares each payment in the file with PayLink's own payment records.
 2. **Given** the settlement file lists a payment that PayLink has as Failed, **when** the comparison finds the difference, **then** the difference is flagged in the reconciliation report for support to review.
-3. **Given** a payment in the Unknown state is listed in the settlement file, **when** reconciliation runs, **then** the payment changes to Completed; **given** it is not listed, **then** the payment changes to Failed.
-4. **Given** the reconciliation finishes, **when** the report is created, **then** it lists matched payments, unmatched payments, and differences, with a date.
-5. **Given** a settlement file is missing or invalid, **when** reconciliation runs, **then** the system reports the problem and does not change any payment.
+3. **Given** a payment in the Unknown state is listed in the settlement file, **when** reconciliation runs, **then** the payment changes to Completed.
+4. **Given** a payment in the Unknown state is not listed in the settlement file, **when** reconciliation runs, **then** the payment changes to Failed.
+5. **Given** the reconciliation finishes, **when** the report is created, **then** it lists matched payments, unmatched payments, and differences, with a date.
+6. **Given** a settlement file is missing or invalid, **when** reconciliation runs, **then** the system reports the problem and does not change any payment.
 
 ### US-FR-27 — Request and Approve a Refund of a Completed Payment
 
@@ -385,7 +403,7 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 **Acceptance Criteria**
 
 1. **Given** a customer has a Completed payment, **when** they submit a refund request, **then** the system records the request as pending support approval.
-2. **Given** a pending refund request, **when** a support employee approves it, **then** the system returns the payment amount to the customer's wallet and creates the matching ledger entries.
+2. **Given** a pending refund request, **when** a support employee approves it, **then** the system returns only the bill amount to the customer's wallet (not the service fee or the agent commission), creates the matching reversing ledger entries, and the payment remains Completed.
 3. **Given** a pending refund request, **when** a support employee rejects it, **then** no money is returned and the customer is informed of the decision.
 4. **Given** a payment that is not Completed, **when** the customer requests a refund of it, **then** the system does not accept the request.
 5. **Given** a refund has already been approved for a payment, **when** another refund request is made for the same payment, **then** the system does not refund it a second time.
@@ -403,6 +421,21 @@ The main goal of PayLink is to provide a reliable and efficient platform for bil
 3. **Given** failed payments on the selected date, **when** the summary is shown, **then** it displays the number of failures for each biller.
 4. **Given** no payments were made on the selected date, **when** the summary is requested, **then** the system displays zero totals.
 5. **Given** a user who is not an admin, **when** they request the daily summary, **then** the system denies access.
+
+### US-FR-29 — Authenticate Users and Authorize by Role
+
+**Related requirement:** FR-1, FR-3 (cross-cutting; see A-01 and A-02)  
+**As a** user (customer, agent, support employee, or admin), **I want** to log in and only access the operations allowed for my role, **so that** my account and the system's data are protected.  
+**Priority:** Must
+
+**Acceptance Criteria**
+
+1. **Given** a registered user with valid credentials, **when** they log in, **then** the system issues an access token that carries the user's role.
+2. **Given** a login request with an unknown phone number or a wrong password, **when** it is submitted, **then** the system rejects it and does not issue a token.
+3. **Given** a request to a protected operation, **when** it has no token, or the token is invalid or expired, **then** the system rejects the request.
+4. **Given** an authenticated user, **when** they call an operation that their role does not allow, **then** the system denies access and the operation is not performed.
+5. **Given** a customer can only access their own data, **when** a customer requests another customer's wallet or history, **then** the system denies access.
+6. **Given** an account is blocked, **when** the user logs in, **then** login succeeds but payments are rejected as defined in US-FR-21.
 
 ---
 
@@ -425,8 +458,8 @@ The project brief leaves some points open. Each one below is listed with the que
 
 | Ambiguity | Question | Decision | Related FRs |
 |---|---|---|---|
-| **A-01 · Account identifier and login.** The brief says a customer registers but does not say what identifies an account or how users log in. | What is the unique identifier of a customer, and how do users authenticate? | The unique identifier is the mobile phone number. Registration needs name, phone number, and password; email is optional. Login uses a token (for example JWT) and each token carries a role: customer, agent, support, or admin. No real identity checks are done. | FR-1, FR-3 |
-| **A-02 · Roles and permissions.** Customers, agents, support employees, and admins all use the system, but their permissions are not defined. | Which role may call which operation? | Four fixed roles. Customer: own wallet, inquiry, payment, refund request. Agent: cash top-up and payment on behalf of a customer. Support: payment search, block/unblock, refund approval, reconciliation report, verification upgrade. Admin: billers, fee and limit configuration, daily totals. Any other access is denied. | FR-2, FR-6, FR-17, FR-20, FR-21, FR-24, FR-27, FR-28 |
+| **A-01 · Account identifier and login.** The brief says a customer registers but does not say what identifies an account or how users log in. | What is the unique identifier of a customer, and how do users authenticate? | The unique identifier is the mobile phone number. Registration needs name, phone number, and password; email is optional. Login uses a token (for example JWT) and each token carries a role: customer, agent, support, or admin. No real identity checks are done. | FR-1, FR-3, FR-29 |
+| **A-02 · Roles and permissions.** Customers, agents, support employees, and admins all use the system, but their permissions are not defined. | Which role may call which operation? | Four fixed roles. Customer: own wallet, inquiry, payment, refund request. Agent: cash top-up and payment on behalf of a customer. Support: payment search, block/unblock, refund approval, reconciliation report, verification upgrade. Admin: billers, fee and limit configuration, daily totals. Any other access is denied. | FR-2, FR-6, FR-17, FR-20, FR-21, FR-24, FR-27, FR-28, FR-29 |
 | **A-03 · How an account becomes Verified.** The brief says an account "can be upgraded" but not how. | Who upgrades an account, and is a real identity check needed? | A support employee or admin upgrades the account through a simple operation. No documents or real identity checks are simulated beyond this. The upgrade is written to the audit log. | FR-2, FR-25 |
 | **A-04 · Currency and rounding.** The brief requires exact decimals and rounding but gives no scale or rounding rule. | Which currency, precision, and rounding rule do we use? | EGP is the only currency. Amounts are stored as DECIMAL with 2 places, and fees are rounded half-up to 2 places. Percentage fees (for example the 1.5% top-up fee) are rounded after the minimum rule is applied. Floating-point is never used. ElectroCo v2 piasters are converted only inside its adapter. | FR-8, FR-16, FR-5 |
 | **A-05 · Transaction history content.** "Transaction history" could mean payments, top-ups, or ledger entries. | What does the history show? | History shows the wallet's ledger entries (top-ups, holds, releases, charges, refunds, commissions), newest first, with paging. Payment details are shown through the payment reference. | FR-3, FR-5 |
