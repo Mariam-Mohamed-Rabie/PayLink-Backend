@@ -1,0 +1,202 @@
+
+@startuml PayLink_UseCase
+title PayLink - Use Case Diagram
+
+left to right direction
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam nodesep 18
+skinparam ranksep 60
+skinparam ArrowColor #444444
+
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+
+skinparam package {
+  BackgroundColor #F5F8FC
+  BorderColor #7A8CA0
+}
+
+' ===== Human roles (left) =====
+
+actor "User\n(any role)" as User
+actor Customer
+actor Agent
+actor "Support\nEmployee" as Support
+actor Admin
+
+Customer --|> User
+Agent --|> User
+Support --|> User
+Admin --|> User
+
+rectangle "PayLink System" {
+
+  package "Accounts" {
+    usecase "Register" as UC1
+    usecase "Login" as UC2
+    usecase "Upgrade Verification" as UC3
+    usecase "Block / Unblock Account" as UC4
+  }
+
+  package "Wallet" {
+    usecase "View Balance and\nTransaction History" as UC5
+    usecase "Top Up Wallet" as UC7
+    usecase "Agent Cash Top Up" as UC8
+    usecase "Record Ledger Entry" as UC9
+  }
+
+  package "Biller Catalog" {
+    usecase "Browse Billers and\nRequired Fields" as UC10
+    usecase "Manage Billers\nand Services" as UC20
+  }
+
+  package "Bill Payment" {
+    usecase "Inquire About Bill" as UC12
+    usecase "Pay Bill" as UC13
+    usecase "Pay on Behalf\nof Customer" as UC14
+
+    usecase "Run Fraud and\nLimit Checks" as UC16
+    usecase "Calculate Service Fee" as UC17
+    usecase "Hold Wallet Funds" as UC34
+
+    usecase "Send Notifications" as UC28
+    usecase "Refund Failed\nPayment" as UC32
+    usecase "Re-query Unknown\nPayment" as UC30
+    usecase "Process TopUpNet\nCallback" as UC31
+  }
+
+  package "Refunds and Support" {
+    usecase "Request Refund" as UC25
+    usecase "Approve / Reject\nRefund Request" as UC26
+    usecase "Process Approved\nRefund" as UC35
+    usecase "Search Payment and\nView History" as UC23
+  }
+
+  package "Reconciliation" {
+    usecase "Run Reconciliation\nand Generate Report" as UC33
+    usecase "View Reconciliation\nReport" as UC27
+  }
+
+  package "Administration" {
+    usecase "Configure Fees\nand Limits" as UC21
+    usecase "View Daily Totals" as UC22
+  }
+}
+
+' ===== External systems and scheduler (right) =====
+
+actor ElectroCo <<external>>
+actor AquaCo <<external>>
+actor TopUpNet <<external>>
+actor "Notification\nProvider" as Notif <<external>>
+actor "Scheduler" as Sched <<system>>
+
+' ===== Human roles to use cases =====
+
+User --> UC2
+
+Customer --> UC1
+Customer --> UC5
+Customer --> UC7
+Customer --> UC10
+Customer --> UC12
+Customer --> UC13
+Customer --> UC25
+
+Agent --> UC8
+Agent --> UC14
+
+Support --> UC3
+Support --> UC4
+Support --> UC23
+Support --> UC26
+Support --> UC27
+
+Admin --> UC3
+Admin --> UC20
+Admin --> UC21
+Admin --> UC22
+
+' ===== External systems =====
+
+UC13 -- ElectroCo
+UC13 -- AquaCo
+UC13 -- TopUpNet
+
+UC31 -- TopUpNet
+UC28 -- Notif
+
+Sched --> UC30
+Sched --> UC33
+
+' ===== Pay Bill relationships =====
+
+UC14 ..> UC13 : <<include>>
+
+UC13 ..> UC12 : <<include>>
+UC13 ..> UC16 : <<include>>
+UC13 ..> UC17 : <<include>>
+UC13 ..> UC34 : <<include>>
+UC13 ..> UC28 : <<include>>
+
+' ===== Wallet and Ledger relationships =====
+
+UC7 ..> UC9 : <<include>>
+UC8 ..> UC9 : <<include>>
+UC34 ..> UC9 : <<include>>
+UC32 ..> UC9 : <<include>>
+
+' ===== Failed Payment Refund =====
+
+UC32 ..> UC13 : <<extend>>
+
+' ===== Unknown Payment and Callback =====
+
+' Re-query is triggered independently by the Scheduler.
+' TopUpNet sends asynchronous callbacks.
+
+' ===== Completed Payment Refund =====
+
+UC35 ..> UC26 : <<extend>>
+UC35 ..> UC9 : <<include>>
+UC26 ..> UC28 : <<include>>
+UC35 ..> UC28 : <<include>>
+
+' ===== Reconciliation =====
+
+' Running reconciliation generates a report.
+' Support views the generated report separately.
+
+' ===== Notes =====
+
+note as N1
+  <b>Payment and Refund Rules</b>
+
+  - A valid bill inquiry is required before payment.
+  - Every money movement creates a ledger entry.
+  - Failed payments release their held funds.
+  - A failed payment then moves to Refunded.
+  - A refund request applies only to a Completed payment.
+  - Completed payment refunds require Support approval.
+  - Only the bill amount is refunded.
+  - Service fees and agent commissions are not refunded.
+  - A completed payment remains Completed after a refund.
+end note
+
+note as N2
+  <b>Automated Processing</b>
+
+  - Unknown payments are re-queried on the configured schedule.
+  - TopUpNet callbacks are processed asynchronously.
+  - Duplicate callbacks are ignored and logged.
+  - Reconciliation generates a report.
+  - Support can view the generated report.
+  - Failed notifications are retried up to 3 times.
+end note
+
+@enduml

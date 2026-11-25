@@ -1,0 +1,51 @@
+@startuml sequence-refund-failed-payment
+title PayLink - Sequence Diagram: Refund a Failed Payment
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+participant "Biller Integration\n(Adapter)" as BI
+participant "Reconciliation" as RC
+participant "Payment Processing" as PP
+participant "Accounts and Wallet" as AW
+participant "Notifications" as NT
+actor Customer
+
+alt biller refuses the payment
+  BI -> PP : failed (reason)
+  note right : payment was [SentToBiller]
+else biller refuses later (callback or re-query)
+  BI -> PP : failed (reason)
+  note right : payment was [Unknown]
+else reconciliation finds no payment at biller
+  RC -> PP : no payment found
+  note right : payment was [Unknown]
+end
+
+PP -> PP : Payment [Failed]
+
+PP -> AW : release hold(payment reference)
+note right of AW
+  One database transaction:
+  ledger entries move the amount from
+  held back to available, and an
+  audit record is written
+end note
+AW --> PP : hold released
+
+PP -> PP : Payment [Refunded]
+note right of PP
+  No agent commission is credited.
+  The released amount no longer counts
+  toward the daily limit.
+end note
+
+PP -> NT : payment failed (clear reason)
+NT --> Customer : SMS and push message
+opt provider fails
+  loop up to 3 retries
+    NT -> NT : resend notification
+  end
+  NT -> NT : mark undelivered (payment stays Refunded)
+end
+@enduml
