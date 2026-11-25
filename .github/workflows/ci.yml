@@ -1,4 +1,3 @@
-
 name: PayLink CI
 
 on:
@@ -32,8 +31,8 @@ jobs:
       - name: Lint code
         run: ruff check app tests
 
-      - name: Run tests
-        run: python -m pytest -v
+      - name: Run tests with coverage
+        run: python -m pytest --cov=app --cov-report=term-missing --cov-fail-under=70 -v
 
       - name: Build Docker image
         run: docker build -t paylink-api .
