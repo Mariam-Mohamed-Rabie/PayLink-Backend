@@ -53,3 +53,19 @@ The Docker Compose environment was successfully built and started in GitHub Code
 Both the FastAPI application and PostgreSQL database containers started successfully.
 
 Note: The current application starts alongside PostgreSQL, but database integration in the application code has not yet been implemented.
+
+## 6. Branch Protection Verification
+
+A ruleset and a classic branch protection rule were configured for
+the main branch.
+
+GitHub indicated that the ruleset would not be enforced on this
+private repository under the current plan.
+
+Therefore, the team must follow the pull request workflow manually:
+- Do not push directly to main.
+- Open pull requests for changes.
+- Ask another teammate to review changes before merging.
+- Merge only after the review is completed.
+
+The repository remains private.
