@@ -1,0 +1,429 @@
+@startuml PayLink_Domain_Model
+
+title PayLink Domain Model
+
+left to right direction
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam nodesep 35
+skinparam ranksep 55
+skinparam defaultFontName Arial
+
+' =========================
+' ENUMS
+' =========================
+
+package "Enumerations" {
+  enum VerificationLevel {
+    BASIC
+    VERIFIED
+  }
+
+  enum AccountStatus {
+    ACTIVE
+    BLOCKED
+  }
+
+  enum BlockReason {
+    VELOCITY
+    SUPPORT
+  }
+
+  enum PaymentState {
+    INITIATED
+    FUNDS_HELD
+    SENT_TO_BILLER
+    COMPLETED
+    REJECTED
+    FAILED
+    UNKNOWN
+    REFUNDED
+  }
+
+  enum EntryType {
+    TOP_UP
+    HOLD
+    HOLD_RELEASE
+    CHARGE
+    FEE_INCOME
+    COMMISSION
+    REFUND
+  }
+
+  enum Bucket {
+    AVAILABLE
+    HELD
+  }
+
+  enum NotificationChannel {
+    SMS
+    EMAIL
+    PUSH
+  }
+
+  enum NotificationStatus {
+    PENDING
+    DELIVERED
+    UNDELIVERED
+  }
+
+  enum BillerType {
+    ELECTRICITY
+    WATER
+    MOBILE_TOPUP
+    INTERNET
+  }
+
+  enum RefundStatus {
+    PENDING
+    APPROVED
+    REJECTED
+  }
+
+  enum InquiryStatus {
+    SUCCESS
+    FAILED
+  }
+
+  enum TopUpMethod {
+    SIMULATED_CARD
+    AGENT_CASH
+  }
+
+  enum TopUpStatus {
+    PENDING
+    COMPLETED
+    FAILED
+  }
+
+  enum CallbackOutcome {
+    PROCESSED
+    IGNORED_DUPLICATE
+    REJECTED
+  }
+
+  enum DifferenceType {
+    MISSING_IN_PAYLINK
+    MISSING_IN_FILE
+    AMOUNT_MISMATCH
+    LISTED_BUT_FAILED
+  }
+}
+
+' =========================
+' ACTORS & ACCOUNTS
+' =========================
+
+abstract class Actor
+
+abstract class Account {
+  /status : AccountStatus
+}
+
+class Customer {
+  verificationLevel : VerificationLevel
+}
+
+class Agent
+
+abstract class StaffMember
+
+class Admin
+
+class SupportEmployee
+
+class BlockRecord {
+  reason : BlockReason
+  startedAt : DateTime
+  expiresAt : DateTime
+  liftedAt : DateTime
+}
+
+Actor <|-- Account
+Actor <|-- StaffMember
+
+Account <|-- Customer
+Account <|-- Agent
+
+StaffMember <|-- Admin
+StaffMember <|-- SupportEmployee
+
+Account "1" -- "0..*" BlockRecord : is blocked by
+BlockRecord "0..*" -- "0..1" SupportEmployee : created by
+
+' =========================
+' WALLET & LEDGER
+' =========================
+
+class Wallet {
+  /availableBalance : Decimal
+  /heldBalance : Decimal
+}
+
+class LedgerEntry {
+  type : EntryType
+  bucket : Bucket
+  amount : Decimal
+  timestamp : DateTime
+}
+
+class WalletTopUp {
+  amount : Decimal
+  method : TopUpMethod
+  status : TopUpStatus
+  createdAt : DateTime
+}
+
+Customer "1" -- "1" Wallet
+Agent "1" -- "1" Wallet
+
+Wallet "1" *-- "0..*" LedgerEntry
+
+Wallet "1" -- "0..*" WalletTopUp
+Agent "0..1" -- "0..*" WalletTopUp
+
+WalletTopUp "0..1" -- "0..*" LedgerEntry
+
+note bottom of Wallet
+  A hold is a pair of LedgerEntry rows
+  (HOLD / HOLD_RELEASE), not a separate class.
+  Balances are always computed from the entries.
+end note
+
+' =========================
+' BILLER CATALOG
+' =========================
+
+class Biller {
+  name : String
+  type : BillerType
+  active : Boolean
+}
+
+class Service {
+  name : String
+  minAmount : Decimal
+  maxAmount : Decimal
+  active : Boolean
+}
+
+class RequiredInputField {
+  name : String
+  dataType : String
+  required : Boolean
+}
+
+Biller "1" *-- "1..*" Service
+Service "1" *-- "0..*" RequiredInputField
+
+' =========================
+' BILL INQUIRY
+' =========================
+
+class BillInquiry {
+  billAmount : Decimal
+  serviceFee : Decimal
+  total : Decimal
+  createdAt : DateTime
+  status : InquiryStatus
+}
+
+Customer "1" -- "0..*" BillInquiry
+Service "1" -- "0..*" BillInquiry
+
+BillInquiry "1" -- "0..1" Payment
+
+' =========================
+' PAYMENT
+' =========================
+
+class Payment {
+  reference : String
+  idempotencyKey : String
+  billAmount : Decimal
+  serviceFee : Decimal
+  totalAmount : Decimal
+  state : PaymentState
+  failureReason : String
+  retryCount : Integer
+  nextRetryAt : DateTime
+  createdAt : DateTime
+}
+
+class PaymentHistoryEntry {
+  fromState : PaymentState
+  toState : PaymentState
+  timestamp : DateTime
+}
+
+class BillerCallback {
+  callbackReference : String
+  result : String
+  receivedAt : DateTime
+  outcome : CallbackOutcome
+}
+
+Customer "1" -- "0..*" Payment
+Agent "0..1" -- "0..*" Payment : on behalf of
+Service "1" -- "0..*" Payment
+
+Payment "1" *-- "1..*" PaymentHistoryEntry
+Payment "1" -- "0..*" BillerCallback
+
+Payment "0..1" -- "0..*" LedgerEntry
+
+' =========================
+' FEES & COMMISSIONS
+' =========================
+
+abstract class FeeRule
+
+class FixedFee {
+  amount : Decimal
+}
+
+class PercentageFee {
+  rate : Decimal
+  minimum : Decimal
+}
+
+class TieredFee
+
+class FeeTier {
+  upTo : Decimal
+  fee : Decimal
+}
+
+class Promotion {
+  startDate : Date
+  endDate : Date
+}
+
+class Commission {
+  rate : Decimal
+  amount : Decimal
+}
+
+FeeRule <|-- FixedFee
+FeeRule <|-- PercentageFee
+FeeRule <|-- TieredFee
+
+Service "1" -- "1" FeeRule
+
+TieredFee "1" *-- "1..*" FeeTier
+
+Biller "1" -- "0..*" Promotion
+
+Payment "1" -- "0..1" Commission
+Agent "1" -- "0..*" Commission
+
+' =========================
+' CONFIGURATION
+' =========================
+
+class ConfigurationSetting {
+  key : String
+  value : String
+}
+
+Admin "1" -- "0..*" ConfigurationSetting : manages
+
+note bottom of ConfigurationSetting
+  Daily and single-payment limits, fee values,
+  commission percentage, timeouts and retry delays.
+  Editable without redeploying.
+end note
+
+' =========================
+' NOTIFICATIONS
+' =========================
+
+class Notification {
+  channel : NotificationChannel
+  status : NotificationStatus
+  createdAt : DateTime
+}
+
+class NotificationAttempt {
+  attemptNumber : Integer
+  succeeded : Boolean
+  attemptedAt : DateTime
+}
+
+class MessageTemplate
+
+Payment "1" -- "0..*" Notification
+Notification "1" *-- "0..*" NotificationAttempt
+Notification "0..*" -- "1" MessageTemplate
+
+' =========================
+' SETTLEMENT & RECONCILIATION
+' =========================
+
+class SettlementFile {
+  date : Date
+}
+
+class SettlementEntry {
+  paymentReference : String
+  amount : Decimal
+}
+
+class ReconciliationReport {
+  date : Date
+}
+
+class Difference {
+  type : DifferenceType
+  description : String
+}
+
+Biller "1" -- "0..*" SettlementFile
+
+SettlementFile "1" *-- "0..*" SettlementEntry
+
+SettlementFile "1" -- "0..*" ReconciliationReport
+
+ReconciliationReport "1" *-- "0..*" Difference
+
+SettlementEntry "0..1" -- "0..1" Payment
+Difference "0..*" -- "0..1" Payment
+
+' =========================
+' REFUNDS
+' =========================
+
+class RefundRequest {
+  amount : Decimal
+  status : RefundStatus
+  requestedAt : DateTime
+  reviewedAt : DateTime
+}
+
+Payment "1" -- "0..*" RefundRequest
+
+Customer "1" -- "0..*" RefundRequest : requests
+SupportEmployee "0..1" -- "0..*" RefundRequest : reviews
+
+note bottom of RefundRequest
+  At most one request per payment can be approved.
+  The payment stays COMPLETED.
+end note
+
+' =========================
+' AUDIT LOG
+' =========================
+
+class AuditLogEntry {
+  action : String
+  reason : String
+  details : String
+  timestamp : DateTime
+}
+
+Actor "1" -- "0..*" AuditLogEntry : performs
+
+LedgerEntry "0..1" -- "0..*" AuditLogEntry
+
+@enduml

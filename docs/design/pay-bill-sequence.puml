@@ -1,0 +1,99 @@
+@startuml sequence-pay-a-bill
+title PayLink - Sequence Diagram: Pay a Bill
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+actor "Customer / Agent" as User
+participant "Payment Processing" as PP
+participant "Fees and Commissions" as FC
+participant "Fraud Checks" as FR
+participant "Accounts and Wallet" as AW
+participant "Biller Integration\n(Adapter)" as BI
+participant "Biller\n(ElectroCo / AquaCo / TopUpNet)" as B
+participant "Notifications" as NT
+participant "Audit Log" as AL
+
+User -> PP : pay bill(biller, inputs, amount, idempotency key)
+
+alt idempotency key already used
+  alt same request data
+    PP --> User : original payment result (no new charge)
+  else different request data
+    PP --> User : conflict error (no payment, no charge)
+  end
+else new idempotency key
+  PP -> PP : find earlier bill inquiry\n(same biller and inputs)
+  alt no earlier inquiry
+    PP --> User : error: inquiry required (no payment created)
+  else inquiry found
+  PP -> PP : create Payment [Initiated] with payment reference
+  PP -> FC : calculate fee(biller, amount, today)
+  FC --> PP : service fee (fixed / percentage / tiered / promotion 0)
+
+  PP -> FR : run rule chain (single-payment limits,\ndaily limit, velocity, blocked account)
+  alt a rule fails
+    FR --> PP : rejected (reason)
+    opt velocity rule failed (6th attempt in 60 s)
+      FR -> AW : block account for 10 minutes (BlockRecord)
+    end
+    PP -> PP : Payment [Rejected]
+    PP --> User : rejected with clear reason
+  else all rules pass
+    FR --> PP : passed
+    PP -> AW : hold(bill amount + fee)
+    note right of AW
+      One database transaction:
+      lock wallet, check available balance,
+      write ledger entries
+    end note
+    alt insufficient funds
+      AW --> PP : insufficient funds
+      PP -> PP : Payment [Rejected]
+      PP --> User : rejected: insufficient funds
+    else funds held
+      AW -> AL : record hold (who, when, why)
+      AW --> PP : held
+      PP -> PP : Payment [FundsHeld]
+      PP -> BI : pay(payment reference, amount)
+      PP -> PP : Payment [SentToBiller]
+      BI -> B : payment request (biller protocol and format)
+
+      alt biller confirms
+        B --> BI : paid
+        BI --> PP : confirmed (common internal result)
+        PP -> PP : Payment [Completed]
+        PP -> AW : turn hold into final charge, credit fee income
+        AW -> AL : record charge and fee income
+        opt payment made by an agent
+          PP -> FC : commission (40% of fee)
+          PP -> AW : credit agent wallet
+          AW -> AL : record commission
+        end
+        PP -> NT : payment completed
+        NT --> User : SMS and push message
+        PP --> User : completed
+      else biller refuses
+        B --> BI : refused (error code)
+        BI --> PP : failed (reason)
+        PP -> PP : Payment [Failed]
+        PP --> User : failed with clear reason
+        note right : continues in "Refund a Failed Payment"
+      else TopUpNet answers "accepted"
+        B --> BI : accepted
+        BI --> PP : accepted
+        PP -> PP : stays [SentToBiller]
+        PP --> User : being processed
+        note right : result arrives later by callback
+      else no answer within 10 s
+        BI --> PP : timeout
+        PP -> PP : Payment [Unknown], funds stay held
+        PP -> NT : payment is being processed
+        PP --> User : being processed
+        note right : re-queried after 1, 5 and 15 minutes
+      end
+    end
+  end
+  end
+end
+@enduml

@@ -1,0 +1,49 @@
+@startuml payment-state
+title PayLink - Payment State Diagram
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor #F5F7FA
+  BorderColor #34495E
+  ArrowColor #34495E
+}
+
+state Initiated
+state FundsHeld
+state SentToBiller
+state Unknown
+state Failed
+state Completed
+state Rejected
+state Refunded
+
+[*] --> Initiated : payment created
+
+Initiated --> FundsHeld : [fraud checks pass AND wallet has enough funds]\n/ move bill amount + fee from available to held
+Initiated --> Rejected : [fraud check fails OR funds insufficient]\n/ no funds held, biller not called
+
+FundsHeld --> SentToBiller : request sent to biller
+
+SentToBiller --> Completed : biller confirms\n/ hold becomes final charge,\ncredit fee income,\ncredit agent commission (agent payments only),\nnotify customer
+SentToBiller --> Failed : biller refuses
+SentToBiller --> Unknown : [live biller: no answer within 10 s timeout]
+SentToBiller --> Unknown : [TopUpNet: accepted, but no callback within 15 min]
+
+Unknown --> Completed : biller later confirms\n(callback, retry or settlement file)
+Unknown --> Failed : biller later refuses OR\nreconciliation finds no payment
+
+Failed --> Refunded : hold released to the wallet
+
+Completed --> [*]
+Rejected --> [*]
+Refunded --> [*]
+
+Unknown : do / re-query biller after 1, 5 and 15 minutes,\nthen wait for reconciliation
+Unknown : funds stay held, never refunded automatically
+
+note right of Completed
+  Completed, Rejected and Refunded are final.
+  A customer refund request on a Completed payment
+  does not change its state (A-27).
+end note
+@enduml
