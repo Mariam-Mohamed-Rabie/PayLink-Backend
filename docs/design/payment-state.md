@@ -4,17 +4,17 @@
 stateDiagram-v2
     [*] --> Initiated
 
-    Initiated --> FundsHeld : Checks pass and balance is sufficient
-    Initiated --> Rejected : Checks fail or balance is insufficient
+    Initiated --> FundsHeld : Checks pass + sufficient funds
+    Initiated --> Rejected : Checks fail / insufficient funds
 
     FundsHeld --> SentToBiller : Submit payment
 
     SentToBiller --> Completed : Biller confirms
     SentToBiller --> Failed : Biller refuses
-    SentToBiller --> Unknown : Timeout
+    SentToBiller --> Unknown : 10-second timeout
 
-    Unknown --> Completed : Later confirmation
-    Unknown --> Failed : Refusal or reconciliation finds no payment
+    Unknown --> Completed : Later biller confirmation
+    Unknown --> Failed : Refused / not found by reconciliation
 
     Failed --> Refunded : Release held funds
 
@@ -26,6 +26,8 @@ stateDiagram-v2
         Held funds remain reserved.
         Retry after 1, 5, and 15 minutes.
         Maximum 3 retries, then reconciliation.
+        Listed by biller: Completed.
+        Not listed or refused: Failed.
     end note
 
     note right of Completed
@@ -38,4 +40,3 @@ stateDiagram-v2
         within 15 minutes, transition to Unknown.
     end note
 ```
-
