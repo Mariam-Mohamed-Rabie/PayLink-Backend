@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from enum import StrEnum
 from uuid import UUID
 
@@ -105,7 +105,7 @@ def _valid_amount(amount: object) -> Decimal:
     if amount <= 0:
         raise InvalidAmount(f"amount must be greater than zero, got {amount}")
     try:
-        quantized = amount.quantize(_CENT)
+        quantized = amount.quantize(_CENT, rounding=ROUND_HALF_UP)
     except InvalidOperation:
         raise InvalidAmount(f"amount is too large to represent: {amount}") from None
     if quantized != amount:
@@ -114,7 +114,7 @@ def _valid_amount(amount: object) -> Decimal:
 
 
 def validate_amount(amount: object) -> Decimal:
-    """Public alias used by other modules (topup, payment)."""
+    """Public alias for _valid_amount, used by other modules (topup, payment)."""
     return _valid_amount(amount)
 
 
