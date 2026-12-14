@@ -5,7 +5,7 @@ bucket. Every operation validates first, and only on success appends its new
 entries to the wallet and returns them.
 """
 
-from future import annotations
+from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -99,7 +99,7 @@ def _valid_amount(amount: object) -> Decimal:
     then precision.
     """
     if not isinstance(amount, Decimal):  # rejects float, int, str, bool
-        raise InvalidAmount(f"amount must be a Decimal, got {type(amount).name}")
+        raise InvalidAmount(f"amount must be a Decimal, got {type(amount).__name__}")
     if not amount.is_finite():
         raise InvalidAmount(f"amount must be finite, got {amount}")
     if amount <= 0:
@@ -113,6 +113,11 @@ def _valid_amount(amount: object) -> Decimal:
     return quantized
 
 
+def validate_amount(amount: object) -> Decimal:
+    """Public alias used by other modules (topup, payment)."""
+    return _valid_amount(amount)
+
+
 def _require_payment_ref(payment_ref: UUID | None) -> UUID:
     if payment_ref is None:
         raise MissingPaymentRef("payment_ref is required")
@@ -122,7 +127,7 @@ def _require_payment_ref(payment_ref: UUID | None) -> UUID:
 # --- aggregate -------------------------------------------------------------
 
 class Wallet:
-    def init(self, wallet_id: int, entries: Iterable[LedgerEntry] = ()) -> None:
+    def __init__(self, wallet_id: int, entries: Iterable[LedgerEntry] = ()) -> None:
         self.wallet_id = wallet_id
         self._entries: list[LedgerEntry] = list(entries)
 
