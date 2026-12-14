@@ -3,6 +3,15 @@
 These mirror migrations/V1__init.sql column for column. The schema itself is
 owned by that migration: CHECK constraints, UNIQUE constraints, indexes and
 triggers live there and are not re-declared here.
+
+NOTE on foreign keys:
+- ledger_entries.wallet_id -> wallets.id is declared as a ForeignKey because
+  both tables are in this module's metadata.
+- wallets.user_id -> users.id is NOT declared as an ORM ForeignKey because
+  the users table belongs to the accounts module and is not in this metadata.
+  The FK still exists in the database (enforced by V1__init.sql), so referential
+  integrity is guaranteed at the DB level. Do not run Base.metadata.create_all()
+  in production; always apply the migration instead.
 """
 
 from __future__ import annotations
@@ -33,8 +42,7 @@ class WalletModel(Base):
     __tablename__ = "wallets"
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
-    # FK to users(id) is enforced by the database; the users table is owned by
-    # the accounts module, so it is not declared in this metadata.
+    # FK to users(id) is enforced by the database; see module docstring.
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, unique=True)
     currency: Mapped[str] = mapped_column(CHAR(3), nullable=False, server_default="EGP")
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="active")
