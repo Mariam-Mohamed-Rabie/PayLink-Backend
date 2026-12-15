@@ -7,7 +7,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
 FieldTypeLiteral = Literal["text", "number", "phone", "date"]
 
 
