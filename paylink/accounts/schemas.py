@@ -7,7 +7,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-
 RoleLiteral = Literal["customer", "agent", "support", "admin"]
 LevelLiteral = Literal["basic", "verified"]
 
