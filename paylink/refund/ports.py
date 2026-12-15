@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
 from paylink.refund.domain import PaymentSnapshot, PaymentStatus
-from decimal import Decimal
 
 
 class PaymentLookupPort(Protocol):
