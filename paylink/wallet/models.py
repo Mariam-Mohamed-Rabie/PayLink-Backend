@@ -21,8 +21,8 @@ from decimal import Decimal
 from uuid import UUID as PyUUID
 
 from sqlalchemy import (
-    BigInteger,
     CHAR,
+    BigInteger,
     DateTime,
     ForeignKey,
     Identity,
