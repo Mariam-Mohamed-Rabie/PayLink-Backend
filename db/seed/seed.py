@@ -40,9 +40,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from paylink.accounts.passwords import hash_password
 
-
 DEMO_PASSWORD = "Test1234"
-SEED_CREATED_AT = "2026-01-01 00:00:00+00"
+SEED_CREATED_AT = datetime(2026, 1, 1, tzinfo=timezone.utc)  # asyncpg needs a datetime, not a str
 
 
 def _fixed_ref(label: str) -> UUID:
