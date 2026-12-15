@@ -19,6 +19,7 @@ from paylink.accounts.domain import (
 )
 from paylink.accounts.passwords import hash_password, verify_password
 from paylink.accounts.repository import UserRepository
+from paylink.audit import record_audit
 from paylink.config import Settings
 
 
@@ -72,7 +73,7 @@ class AccountsService:
     # -- admin/support operations --
 
     async def upgrade_verification(
-        self, *, user_id: int, actor_role: Role
+        self, *, user_id: int, actor_role: Role, actor_id: int | None = None
     ) -> CustomerProfile:
         if not can_upgrade_verification(actor_role):
             from paylink.accounts.domain import ForbiddenRole
@@ -84,9 +85,14 @@ class AccountsService:
                 raise UserNotFound(f"user {user_id} has no customer profile")
             if profile.verification_level.value == "verified":
                 return profile  # idempotent
-            return await self._repo.upgrade_verification(
+            upgraded = await self._repo.upgrade_verification(
                 user_id, datetime.now(timezone.utc)
             )
+            await record_audit(
+                self._session, actor_id=actor_id, actor_role=actor_role,
+                action="admin.account.verify", entity_type="user", entity_id=user_id,
+            )
+            return upgraded
 
     async def block_user(self, *, user_id: int, actor_id: int, actor_role: Role) -> User:
         from paylink.accounts.domain import CannotBlockSelf, ForbiddenRole
@@ -103,9 +109,16 @@ class AccountsService:
                 raise ForbiddenRole("cannot block an admin")
             if not target.is_active:
                 return target  # idempotent
-            return await self._repo.set_active(user_id, False)
+            blocked = await self._repo.set_active(user_id, False)
+            await record_audit(
+                self._session, actor_id=actor_id, actor_role=actor_role,
+                action="admin.account.block", entity_type="user", entity_id=user_id,
+            )
+            return blocked
 
-    async def unblock_user(self, *, user_id: int, actor_role: Role) -> User:
+    async def unblock_user(
+        self, *, user_id: int, actor_role: Role, actor_id: int | None = None
+    ) -> User:
         from paylink.accounts.domain import ForbiddenRole
 
         if actor_role not in (Role.SUPPORT, Role.ADMIN):
@@ -116,4 +129,9 @@ class AccountsService:
                 raise UserNotFound(f"user {user_id} not found")
             if target.is_active:
                 return target  # idempotent
-            return await self._repo.set_active(user_id, True)
+            unblocked = await self._repo.set_active(user_id, True)
+            await record_audit(
+                self._session, actor_id=actor_id, actor_role=actor_role,
+                action="admin.account.unblock", entity_type="user", entity_id=user_id,
+            )
+            return unblocked
