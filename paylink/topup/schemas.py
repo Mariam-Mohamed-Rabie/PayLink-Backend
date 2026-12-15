@@ -8,7 +8,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-
 MethodLiteral = Literal["card", "agent_cash"]
 StatusLiteral = Literal["pending", "success", "failed"]
 
