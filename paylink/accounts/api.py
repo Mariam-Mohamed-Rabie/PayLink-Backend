@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from paylink.accounts.auth import get_current_user, require_role
@@ -30,7 +30,6 @@ from paylink.accounts.schemas import (
 from paylink.accounts.service import AccountsService
 from paylink.config import Settings, get_settings
 from paylink.db import get_session
-
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
 accounts_router = APIRouter(prefix="/accounts", tags=["accounts"])
@@ -112,7 +111,7 @@ async def verify_user(
 ):
     try:
         profile = await svc.upgrade_verification(
-            user_id=user_id, actor_role=current.role
+            user_id=user_id, actor_role=current.role, actor_id=current.id
         )
     except AccountsError as e:
         raise _http_from_domain(e) from e
@@ -141,7 +140,9 @@ async def unblock_user(
     svc: AccountsService = Depends(_service),
 ):
     try:
-        user = await svc.unblock_user(user_id=user_id, actor_role=current.role)
+        user = await svc.unblock_user(
+            user_id=user_id, actor_role=current.role, actor_id=current.id
+        )
     except AccountsError as e:
         raise _http_from_domain(e) from e
     return UserOut.model_validate(user)
