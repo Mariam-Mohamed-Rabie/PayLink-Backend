@@ -8,12 +8,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from paylink.biller.domain import (
     Biller,
+    BillerNotFound,
     BillerService,
+    CategoryNotFound,
     DuplicateFieldName,
     DuplicateServiceCode,
     FieldType,
     InvalidCode,
     ServiceField,
+    ServiceNotFound,
+    _validate_amount_range,
 )
 from paylink.biller.models import (
     BillerCategoryModel,
@@ -77,9 +81,14 @@ class BillerCatalogRepository:
 
     # -- admin writes --
 
+    async def _require_category(self, category_id: int) -> None:
+        if await self._session.get(BillerCategoryModel, category_id) is None:
+            raise CategoryNotFound(f"category {category_id} not found")
+
     async def create_biller(
         self, *, category_id: int, code: str, name: str
     ) -> Biller:
+        await self._require_category(category_id)
         row = BillerModel(category_id=category_id, code=code, name=name)
         self._session.add(row)
         try:
@@ -95,10 +104,11 @@ class BillerCatalogRepository:
     ) -> Biller:
         row = await self._session.get(BillerModel, biller_id)
         if row is None:
-            raise ValueError(f"biller {biller_id} not found")
+            raise BillerNotFound(f"biller {biller_id} not found")
         if name is not None:
             row.name = name
         if category_id is not None:
+            await self._require_category(category_id)
             row.category_id = category_id
         await self._session.flush()
         return await self._build(row)
@@ -106,7 +116,7 @@ class BillerCatalogRepository:
     async def disable_biller(self, biller_id: int) -> Biller:
         row = await self._session.get(BillerModel, biller_id)
         if row is None:
-            raise ValueError(f"biller {biller_id} not found")
+            raise BillerNotFound(f"biller {biller_id} not found")
         row.is_active = False
         await self._session.flush()
         return await self._build(row)
@@ -121,6 +131,9 @@ class BillerCatalogRepository:
         max_amount,
         fields: list[ServiceField],
     ) -> Biller:
+        _validate_amount_range(min_amount, max_amount)
+        if await self._session.get(BillerModel, biller_id) is None:
+            raise BillerNotFound(f"biller {biller_id} not found")
         service = BillerServiceModel(
             biller_id=biller_id,
             code=code,
@@ -170,7 +183,11 @@ class BillerCatalogRepository:
     ) -> Biller:
         row = await self._session.get(BillerServiceModel, service_id)
         if row is None:
-            raise ValueError(f"service {service_id} not found")
+            raise ServiceNotFound(f"service {service_id} not found")
+        _validate_amount_range(
+            min_amount if min_amount is not None else row.min_amount,
+            max_amount if max_amount is not None else row.max_amount,
+        )
         if name is not None:
             row.name = name
         if min_amount is not None:
@@ -185,7 +202,7 @@ class BillerCatalogRepository:
     async def disable_service(self, service_id: int) -> Biller:
         row = await self._session.get(BillerServiceModel, service_id)
         if row is None:
-            raise ValueError(f"service {service_id} not found")
+            raise ServiceNotFound(f"service {service_id} not found")
         row.is_active = False
         await self._session.flush()
         biller = await self.load_biller(row.biller_id)
