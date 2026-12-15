@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from paylink.accounts.auth import get_current_user, require_role
@@ -26,7 +26,6 @@ from paylink.topup.schemas import (
 from paylink.topup.service import TopupService
 from paylink.wallet.domain import InvalidAmount as WalletInvalidAmount
 from paylink.wallet.repository import WalletNotFound
-
 
 router = APIRouter(prefix="/topups", tags=["topups"])
 _agent_only = require_role(Role.AGENT)
