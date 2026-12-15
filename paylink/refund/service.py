@@ -14,8 +14,8 @@ from paylink.refund.domain import (
     ForbiddenRole,
     InvalidRefundReason,
     InvalidRefundState,
-    PaymentNotRefundable,
     PaymentNotFound,
+    PaymentNotRefundable,
     PaymentStatus,
     RefundNotFound,
     RefundRequest,
@@ -55,11 +55,11 @@ class RefundService:
                 "only Completed can be refunded"
             )
 
-        wallet_id = await self._repo.get_wallet_id_for_user(customer_id)
-        if wallet_id is None:
-            raise WalletNotFound(f"no wallet for user {customer_id}")
-
+        # Reads stay inside the transaction block (see TopupService note).
         async with self._session.begin():
+            wallet_id = await self._repo.get_wallet_id_for_user(customer_id)
+            if wallet_id is None:
+                raise WalletNotFound(f"no wallet for user {customer_id}")
             return await self._repo.create_refund_request(
                 payment_ref=payment_ref,
                 wallet_id=wallet_id,
@@ -108,17 +108,17 @@ class RefundService:
         if reviewer_role not in (Role.SUPPORT, Role.ADMIN):
             raise ForbiddenRole("only support or admin may approve")
 
-        req = await self._repo.get_by_id(refund_id)
-        if req is None:
-            raise RefundNotFound(f"refund {refund_id} not found")
-        if not req.can_be_reviewed():
-            raise InvalidRefundState(
-                f"refund {refund_id} is {req.status.value}, cannot approve"
-            )
-        if reviewer_id == req.requested_by:
-            raise Forbidden("cannot review own refund request")
-
         async with self._session.begin():
+            req = await self._repo.get_by_id(refund_id)
+            if req is None:
+                raise RefundNotFound(f"refund {refund_id} not found")
+            if not req.can_be_reviewed():
+                raise InvalidRefundState(
+                    f"refund {refund_id} is {req.status.value}, cannot approve"
+                )
+            if reviewer_id == req.requested_by:
+                raise Forbidden("cannot review own refund request")
+
             await self._set_actor(reviewer_id, reviewer_role)
             wallet = await self._wallet_repo.load_for_update(req.wallet_id)
             entries = wallet.refund(req.amount, req.payment_ref)
@@ -141,17 +141,17 @@ class RefundService:
         if reviewer_role not in (Role.SUPPORT, Role.ADMIN):
             raise ForbiddenRole("only support or admin may reject")
 
-        req = await self._repo.get_by_id(refund_id)
-        if req is None:
-            raise RefundNotFound(f"refund {refund_id} not found")
-        if not req.can_be_reviewed():
-            raise InvalidRefundState(
-                f"refund {refund_id} is {req.status.value}, cannot reject"
-            )
-        if reviewer_id == req.requested_by:
-            raise Forbidden("cannot review own refund request")
-
         async with self._session.begin():
+            req = await self._repo.get_by_id(refund_id)
+            if req is None:
+                raise RefundNotFound(f"refund {refund_id} not found")
+            if not req.can_be_reviewed():
+                raise InvalidRefundState(
+                    f"refund {refund_id} is {req.status.value}, cannot reject"
+                )
+            if reviewer_id == req.requested_by:
+                raise Forbidden("cannot review own refund request")
+
             await self._set_actor(reviewer_id, reviewer_role)
             return await self._repo.reject(
                 refund_id,
