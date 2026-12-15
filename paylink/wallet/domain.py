@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import StrEnum
 from uuid import UUID
 
@@ -64,6 +64,14 @@ class HoldAmountMismatch(WalletError):
     """Amount is smaller than the open hold: partial settlement is not allowed."""
 
 
+class DuplicateOperation(WalletError):
+    """The same (wallet, payment_ref, entry_type) was already recorded.
+
+    Raised by the service layer when the database's idempotency constraint
+    rejects a second hold / release / charge / refund / commission.
+    """
+
+
 # --- value object ----------------------------------------------------------
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +81,7 @@ class LedgerEntry:
     entry_type: EntryType
     payment_ref: UUID | None
     created_at: datetime
+    id: int | None = None  # set only for entries loaded from the database
 
 
 def _entry(
