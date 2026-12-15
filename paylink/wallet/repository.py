@@ -7,7 +7,9 @@ trigger) and writes the audit_log rows in the same transaction as the entries.
 
 from __future__ import annotations
 
-from sqlalchemy import insert, select
+from decimal import Decimal
+
+from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from paylink.wallet.domain import Bucket, EntryType, LedgerEntry, Wallet
@@ -61,7 +63,57 @@ class WalletRepository:
         )
         return [row[0] for row in result.all()]
 
+    # -- read-only queries (no aggregate, no lock) --
+
+    async def get_wallet_id_for_user(self, user_id: int) -> int | None:
+        result = await self._session.execute(
+            select(WalletModel.id).where(WalletModel.user_id == user_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def get_summary(self, wallet_id: int) -> tuple[str, Decimal, Decimal]:
+        """Return (currency, available, held) from the v_wallet_balances view."""
+        row = (
+            await self._session.execute(
+                text(
+                    "SELECT w.currency, b.available_balance, b.held_balance "
+                    "FROM wallets w JOIN v_wallet_balances b ON b.wallet_id = w.id "
+                    "WHERE w.id = :wid"
+                ),
+                {"wid": wallet_id},
+            )
+        ).one_or_none()
+        if row is None:
+            raise WalletNotFound(f"wallet {wallet_id} does not exist")
+        return row[0], row[1], row[2]
+
+    async def history(
+        self, wallet_id: int, *, limit: int = 50, offset: int = 0
+    ) -> list[LedgerEntry]:
+        """Ledger entries, newest first."""
+        rows = (
+            await self._session.execute(
+                select(LedgerEntryModel)
+                .where(LedgerEntryModel.wallet_id == wallet_id)
+                .order_by(LedgerEntryModel.id.desc())
+                .limit(limit)
+                .offset(offset)
+            )
+        ).scalars()
+        return [self._to_entry(r) for r in rows]
+
     # -- internals --
+
+    @staticmethod
+    def _to_entry(row: LedgerEntryModel) -> LedgerEntry:
+        return LedgerEntry(
+            bucket=Bucket(row.bucket),
+            signed_amount=row.signed_amount,
+            entry_type=EntryType(row.entry_type),
+            payment_ref=row.payment_ref,
+            created_at=row.created_at,
+            id=row.id,
+        )
 
     async def _require_wallet(self, wallet_id: int, *, lock: bool) -> None:
         statement = select(WalletModel.id).where(WalletModel.id == wallet_id)
@@ -79,14 +131,5 @@ class WalletRepository:
                 .order_by(LedgerEntryModel.id)
             )
         ).scalars()
-        entries = [
-            LedgerEntry(
-                bucket=Bucket(row.bucket),
-                signed_amount=row.signed_amount,
-                entry_type=EntryType(row.entry_type),
-                payment_ref=row.payment_ref,
-                created_at=row.created_at,
-            )
-            for row in rows
-        ]
+        entries = [self._to_entry(row) for row in rows]
         return Wallet(wallet_id=wallet_id, entries=entries)
