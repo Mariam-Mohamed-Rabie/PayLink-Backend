@@ -9,7 +9,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-
 StatusLiteral = Literal["pending", "approved", "rejected", "processed"]
 
 
