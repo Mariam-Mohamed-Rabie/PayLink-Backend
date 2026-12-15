@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-
 _E164 = re.compile(r"^\+[1-9][0-9]{7,14}$")
 
 
