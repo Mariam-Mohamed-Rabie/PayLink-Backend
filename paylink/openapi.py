@@ -5,13 +5,13 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
-
 tags_metadata = [
     {"name": "health", "description": "Liveness probe (no auth)."},
     {"name": "auth", "description": "Registration and login. No auth required."},
     {"name": "accounts", "description": "Support/admin account operations: verification, blocking."},
     {"name": "billers", "description": "Customer-facing biller catalog: active billers and services."},
     {"name": "admin: billers", "description": "Admin CRUD for billers, services, and required fields."},
+    {"name": "wallets", "description": "Wallet balance (available/held) and ledger transaction history."},
     {"name": "topups", "description": "Wallet top-ups: card and agent cash."},
     {"name": "refunds", "description": "Refund requests for completed payments."},
 ]
