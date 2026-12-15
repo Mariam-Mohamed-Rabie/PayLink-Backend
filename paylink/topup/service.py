@@ -41,13 +41,16 @@ class TopupService:
         card_last4 = digits[-4:]
         validate_amount(amount)  # raises InvalidAmount if bad
 
-        wallet_id = await self._repo.get_wallet_id_for_user(customer_id)
-        if wallet_id is None:
-            raise WalletNotFound(f"no wallet for user {customer_id}")
+        # All reads happen INSIDE the transaction block: the AsyncSession
+        # autobegins on the first query, and calling session.begin() after
+        # that raises "A transaction is already begun".
+        async with self._session.begin():
+            wallet_id = await self._repo.get_wallet_id_for_user(customer_id)
+            if wallet_id is None:
+                raise WalletNotFound(f"no wallet for user {customer_id}")
 
-        # Test fail card -> record FAILED, no wallet touch.
-        if card_last4 == self._settings.test_fail_card_last4:
-            async with self._session.begin():
+            # Test fail card -> record FAILED, no wallet touch.
+            if card_last4 == self._settings.test_fail_card_last4:
                 return await self._repo.create_topup_request(
                     wallet_id=wallet_id,
                     customer_id=customer_id,
@@ -59,7 +62,6 @@ class TopupService:
                     failure_reason="test card declined",
                 )
 
-        async with self._session.begin():
             await self._set_actor(customer_id, Role.CUSTOMER)
             wallet = await self._wallet_repo.load_for_update(wallet_id)
             entries = wallet.topup(amount)
@@ -78,21 +80,21 @@ class TopupService:
     async def agent_cash_topup(
         self, *, agent_id: int, customer_phone: str, amount: Decimal
     ) -> TopupRequest:
-        agent = await self._user_repo.get_by_id(agent_id)
-        if agent is None or agent.role is not Role.AGENT:
-            raise Forbidden("only an agent may perform agent-cash top-ups")
-
-        customer = await self._user_repo.get_by_phone(customer_phone)
-        if customer is None or customer.role is not Role.CUSTOMER:
-            raise CustomerNotFound(f"no customer with phone {customer_phone}")
-
-        validate_amount(amount)
-
-        wallet_id = await self._repo.get_wallet_id_for_user(customer.id)
-        if wallet_id is None:
-            raise WalletNotFound(f"no wallet for user {customer.id}")
+        validate_amount(amount)  # raises InvalidAmount if bad
 
         async with self._session.begin():
+            agent = await self._user_repo.get_by_id(agent_id)
+            if agent is None or agent.role is not Role.AGENT:
+                raise Forbidden("only an agent may perform agent-cash top-ups")
+
+            customer = await self._user_repo.get_by_phone(customer_phone)
+            if customer is None or customer.role is not Role.CUSTOMER:
+                raise CustomerNotFound(f"no customer with phone {customer_phone}")
+
+            wallet_id = await self._repo.get_wallet_id_for_user(customer.id)
+            if wallet_id is None:
+                raise WalletNotFound(f"no wallet for user {customer.id}")
+
             await self._set_actor(agent_id, Role.AGENT)
             wallet = await self._wallet_repo.load_for_update(wallet_id)
             entries = wallet.topup(amount)
