@@ -1,19 +1,22 @@
 """FastAPI routes for Biller Catalog.
 
-Auth is stubbed with an X-Role header. Replace with the real JWT-based
-dependency from the accounts module when it is implemented.
+Customer routes: any authenticated user. Admin routes: role ``admin`` only.
+Authentication is the JWT dependency from the accounts module.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from paylink.accounts.auth import get_current_user, require_role
+from paylink.accounts.domain import Role, User
 from paylink.biller.domain import (
-    BillNotPayable,
     BillerDisabled,
     BillerError,
     BillerNotFound,
+    BillNotPayable,
+    CategoryNotFound,
     DuplicateFieldName,
     DuplicateServiceCode,
     FieldType,
@@ -39,23 +42,14 @@ from paylink.biller.schemas import (
 from paylink.biller.service import BillerCatalogService
 from paylink.db import get_session
 
-
 customer_router = APIRouter(prefix="/billers", tags=["billers"])
 admin_router = APIRouter(prefix="/admin/billers", tags=["admin: billers"])
 
 
-# --- auth stub -------------------------------------------------------------
+# --- auth ------------------------------------------------------------------
 
-def _require_role(*allowed: str):
-    async def dep(x_role: str = Header(default="customer")) -> str:
-        if x_role not in allowed:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "forbidden")
-        return x_role
-    return dep
-
-
-_any_auth = _require_role("customer", "agent", "support", "admin")
-_admin_only = _require_role("admin")
+_any_auth = get_current_user
+_admin_only = require_role(Role.ADMIN)
 
 
 # --- helpers ---------------------------------------------------------------
@@ -119,7 +113,7 @@ def _customer_biller_out(b) -> CustomerBillerOut:
 
 
 def _http_from_domain(e: Exception) -> HTTPException:
-    if isinstance(e, (BillerNotFound, ServiceNotFound)):
+    if isinstance(e, (BillerNotFound, ServiceNotFound, CategoryNotFound)):
         return HTTPException(404, str(e))
     if isinstance(e, (BillNotPayable, BillerDisabled, ServiceDisabled)):
         return HTTPException(422, str(e))
@@ -151,7 +145,7 @@ def _fields_from_in(payload: list) -> list[ServiceField]:
 @customer_router.get("/biller-categories", response_model=list[CategoryOut])
 async def list_categories(
     svc: BillerCatalogService = Depends(_service),
-    _: str = Depends(_any_auth),
+    _: User = Depends(_any_auth),
 ):
     return await svc.list_categories()
 
@@ -159,7 +153,7 @@ async def list_categories(
 @customer_router.get("", response_model=list[CustomerBillerOut])
 async def list_billers(
     svc: BillerCatalogService = Depends(_service),
-    _: str = Depends(_any_auth),
+    _: User = Depends(_any_auth),
 ):
     billers = await svc.list_for_customer()
     return [_customer_biller_out(b) for b in billers]
@@ -169,7 +163,7 @@ async def list_billers(
 async def get_biller(
     biller_id: int,
     svc: BillerCatalogService = Depends(_service),
-    _: str = Depends(_any_auth),
+    _: User = Depends(_any_auth),
 ):
     try:
         b = await svc.get_for_customer(biller_id)
@@ -183,7 +177,7 @@ async def get_biller(
 @admin_router.get("", response_model=list[BillerOut])
 async def admin_list_billers(
     svc: BillerCatalogService = Depends(_service),
-    _: str = Depends(_admin_only),
+    _: User = Depends(_admin_only),
 ):
     async with svc._session.begin():
         billers = await svc._repo.load_all_billers()
@@ -194,11 +188,12 @@ async def admin_list_billers(
 async def admin_create_biller(
     payload: BillerIn,
     svc: BillerCatalogService = Depends(_service),
-    _: str = Depends(_admin_only),
+    admin: User = Depends(_admin_only),
 ):
     try:
         b = await svc.create_biller(
-            category_id=payload.category_id, code=payload.code, name=payload.name
+            category_id=payload.category_id, code=payload.code, name=payload.name,
+            actor=(admin.id, admin.role),
         )
     except BillerError as e:
         raise _http_from_domain(e) from e
@@ -210,11 +205,12 @@ async def admin_update_biller(
     biller_id: int,
     payload: BillerUpdateIn,
     svc: BillerCatalogService = Depends(_service),
-    _: str = Depends(_admin_only),
+    admin: User = Depends(_admin_only),
 ):
     try:
         b = await svc.update_biller(
-            biller_id, name=payload.name, category_id=payload.category_id
+            biller_id, name=payload.name, category_id=payload.category_id,
+            actor=(admin.id, admin.role),
         )
     except BillerError as e:
         raise _http_from_domain(e) from e
@@ -225,10 +221,10 @@ async def admin_update_biller(
 async def admin_disable_biller(
     biller_id: int,
     svc: BillerCatalogService = Depends(_service),
-    _: str = Depends(_admin_only),
+    admin: User = Depends(_admin_only),
 ):
     try:
-        b = await svc.disable_biller(biller_id)
+        b = await svc.disable_biller(biller_id, actor=(admin.id, admin.role))
     except BillerError as e:
         raise _http_from_domain(e) from e
     return _biller_out(b)
@@ -239,7 +235,7 @@ async def admin_create_service(
     biller_id: int,
     payload: ServiceIn,
     svc: BillerCatalogService = Depends(_service),
-    _: str = Depends(_admin_only),
+    admin: User = Depends(_admin_only),
 ):
     try:
         b = await svc.create_service(
@@ -249,6 +245,7 @@ async def admin_create_service(
             min_amount=payload.min_amount,
             max_amount=payload.max_amount,
             fields=_fields_from_in(payload.fields),
+            actor=(admin.id, admin.role),
         )
     except BillerError as e:
         raise _http_from_domain(e) from e
@@ -260,7 +257,7 @@ async def admin_update_service(
     service_id: int,
     payload: ServiceUpdateIn,
     svc: BillerCatalogService = Depends(_service),
-    _: str = Depends(_admin_only),
+    admin: User = Depends(_admin_only),
 ):
     try:
         b = await svc.update_service(
@@ -268,6 +265,7 @@ async def admin_update_service(
             name=payload.name,
             min_amount=payload.min_amount,
             max_amount=payload.max_amount,
+            actor=(admin.id, admin.role),
         )
     except BillerError as e:
         raise _http_from_domain(e) from e
@@ -278,10 +276,10 @@ async def admin_update_service(
 async def admin_disable_service(
     service_id: int,
     svc: BillerCatalogService = Depends(_service),
-    _: str = Depends(_admin_only),
+    admin: User = Depends(_admin_only),
 ):
     try:
-        b = await svc.disable_service(service_id)
+        b = await svc.disable_service(service_id, actor=(admin.id, admin.role))
     except BillerError as e:
         raise _http_from_domain(e) from e
     return _biller_out(b)
