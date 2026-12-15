@@ -7,14 +7,15 @@ from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from paylink.accounts.domain import Role
+from paylink.audit import record_audit
 from paylink.biller.domain import (
     Biller,
     BillerNotFound,
-    BillerService,
     ServiceField,
     ServiceNotFound,
-    validate_amount as _validate_amount,
 )
+from paylink.biller.domain import validate_amount as _validate_amount
 from paylink.biller.repository import BillerCatalogRepository
 
 
@@ -67,24 +68,35 @@ class BillerCatalogService:
     # -- admin writes --
 
     async def create_biller(
-        self, *, category_id: int, code: str, name: str
+        self, *, category_id: int, code: str, name: str, actor: tuple[int, Role] | None = None
     ) -> Biller:
         async with self._session.begin():
-            return await self._repo.create_biller(
+            biller = await self._repo.create_biller(
                 category_id=category_id, code=code, name=name
             )
+            await self._audit(actor, "admin.biller.create", "biller", biller.id,
+                              {"code": code, "name": name})
+            return biller
 
     async def update_biller(
-        self, biller_id: int, *, name: str | None = None, category_id: int | None = None
+        self, biller_id: int, *, name: str | None = None, category_id: int | None = None,
+        actor: tuple[int, Role] | None = None,
     ) -> Biller:
         async with self._session.begin():
-            return await self._repo.update_biller(
+            biller = await self._repo.update_biller(
                 biller_id, name=name, category_id=category_id
             )
+            await self._audit(actor, "admin.biller.update", "biller", biller_id,
+                              {"name": name, "category_id": category_id})
+            return biller
 
-    async def disable_biller(self, biller_id: int) -> Biller:
+    async def disable_biller(
+        self, biller_id: int, *, actor: tuple[int, Role] | None = None
+    ) -> Biller:
         async with self._session.begin():
-            return await self._repo.disable_biller(biller_id)
+            biller = await self._repo.disable_biller(biller_id)
+            await self._audit(actor, "admin.biller.disable", "biller", biller_id)
+            return biller
 
     async def create_service(
         self,
@@ -95,9 +107,10 @@ class BillerCatalogService:
         min_amount: Decimal,
         max_amount: Decimal,
         fields: list[ServiceField],
+        actor: tuple[int, Role] | None = None,
     ) -> Biller:
         async with self._session.begin():
-            return await self._repo.create_service(
+            biller = await self._repo.create_service(
                 biller_id,
                 code=code,
                 name=name,
@@ -105,6 +118,9 @@ class BillerCatalogService:
                 max_amount=max_amount,
                 fields=fields,
             )
+            await self._audit(actor, "admin.service.create", "biller", biller_id,
+                              {"code": code, "min": min_amount, "max": max_amount})
+            return biller
 
     async def update_service(
         self,
@@ -113,15 +129,23 @@ class BillerCatalogService:
         name: str | None = None,
         min_amount: Decimal | None = None,
         max_amount: Decimal | None = None,
+        actor: tuple[int, Role] | None = None,
     ) -> Biller:
         async with self._session.begin():
-            return await self._repo.update_service(
+            biller = await self._repo.update_service(
                 service_id, name=name, min_amount=min_amount, max_amount=max_amount
             )
+            await self._audit(actor, "admin.service.update", "service", service_id,
+                              {"name": name, "min": min_amount, "max": max_amount})
+            return biller
 
-    async def disable_service(self, service_id: int) -> Biller:
+    async def disable_service(
+        self, service_id: int, *, actor: tuple[int, Role] | None = None
+    ) -> Biller:
         async with self._session.begin():
-            return await self._repo.disable_service(service_id)
+            biller = await self._repo.disable_service(service_id)
+            await self._audit(actor, "admin.service.disable", "service", service_id)
+            return biller
 
     # -- payment-facing read --
 
@@ -134,6 +158,16 @@ class BillerCatalogService:
         )
 
     # -- internals --
+
+    async def _audit(
+        self, actor: tuple[int, Role] | None, action: str, entity_type: str,
+        entity_id: int, details: dict | None = None,
+    ) -> None:
+        actor_id, actor_role = actor if actor else (None, None)
+        await record_audit(
+            self._session, actor_id=actor_id, actor_role=actor_role, action=action,
+            entity_type=entity_type, entity_id=entity_id, details=details,
+        )
 
     def _to_customer_view(self, biller: Biller) -> CustomerFacingBiller:
         services = []
