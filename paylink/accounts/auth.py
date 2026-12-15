@@ -66,6 +66,11 @@ async def get_current_user(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid token") from None
     repo = UserRepository(session)
     user = await repo.get_by_id(user_id)
+    # The lookup above autobegins a transaction on the request's session. The
+    # services open their own with `session.begin()`, which raises "A
+    # transaction is already begun" if one is still open. This read is
+    # finished, so close it here.
+    await session.rollback()
     if user is None or not user.is_active:
         # Note: A-17 requires blocked users can still log in and view; the
         # 401 here is for tokens referencing a deleted/inactive account,
