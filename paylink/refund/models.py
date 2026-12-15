@@ -7,10 +7,20 @@ from decimal import Decimal
 from uuid import UUID as PyUUID
 
 from sqlalchemy import (
-    BigInteger, DateTime, ForeignKey, Identity, Numeric, Text, UniqueConstraint,
-    Uuid, func,
+    BigInteger,
+    DateTime,
+    Identity,
+    Numeric,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+# NOTE: foreign keys of refund_requests (to users, wallets, ledger_entries) are enforced
+# by the migration, not declared here: those tables live in other modules'
+# metadata, and declaring them makes SQLAlchemy raise NoReferencedTableError.
 
 
 class Base(DeclarativeBase):
@@ -26,16 +36,16 @@ class RefundRequestModel(Base):
     )
     payment_ref: Mapped[PyUUID] = mapped_column(Uuid, nullable=False)
     wallet_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("wallets.id", ondelete="RESTRICT"), nullable=False
+        BigInteger, nullable=False
     )
     requested_by: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+        BigInteger, nullable=False
     )
     amount: Mapped[Decimal] = mapped_column(Numeric(19, 2), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
     reviewed_by: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+        BigInteger, nullable=True
     )
     reviewed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -43,7 +53,6 @@ class RefundRequestModel(Base):
     review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     refund_ledger_entry_id: Mapped[int | None] = mapped_column(
         BigInteger,
-        ForeignKey("ledger_entries.id", ondelete="RESTRICT"),
         nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
