@@ -1,11 +1,12 @@
-import pytest
 from types import SimpleNamespace
 
+import pytest
+
 from app.modules.payments.services.payment_state_manager import (
+    InvalidPaymentTransition,
+    PaymentEvent,
     PaymentStateContext,
     PaymentStatus,
-    PaymentEvent,
-    InvalidPaymentTransition,
 )
 
 
@@ -149,7 +150,7 @@ def test_invalid_event():
     payment = create_payment(PaymentStatus.INITIATED)
     context = PaymentStateContext(payment)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         context.handle_event("invalid_event")
 
     assert context.current_state == PaymentStatus.INITIATED

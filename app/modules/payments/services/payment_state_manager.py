@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from enum import Enum
+from typing import ClassVar
 
 
 class PaymentStatus(str, Enum):
@@ -111,10 +112,7 @@ class UnknownState(PaymentState):
         if event == PaymentEvent.BILLER_CONFIRMED:
             context.set_state(CompletedState())
 
-        elif event == PaymentEvent.BILLER_REFUSED:
-            context.set_state(FailedState())
-
-        elif event == PaymentEvent.RECONCILIATION_NOT_FOUND:
+        elif event == PaymentEvent.BILLER_REFUSED or event == PaymentEvent.RECONCILIATION_NOT_FOUND:
             context.set_state(FailedState())
 
         else:
@@ -167,7 +165,7 @@ class RefundedState(PaymentState):
 
 class PaymentStateContext:
 
-    STATE_CLASSES = {
+    STATE_CLASSES: ClassVar = {
         status: state_class
         for status, state_class in [
             (PaymentStatus.INITIATED, InitiatedState),
@@ -204,6 +202,6 @@ class PaymentStateContext:
 
     def handle_event(self, event: PaymentEvent):
         if not isinstance(event, PaymentEvent):
-            raise ValueError("Invalid payment event.")
+            raise TypeError("Invalid payment event.")
 
         self._state.handle_event(self, event)
