@@ -3,14 +3,12 @@ from paylink.payments.services.fraud_rules.base_rule import FraudRule
 
 
 class AccountBlockRule(FraudRule):
-
     def __init__(self, block_service):
         super().__init__()
         self.block_service = block_service
 
-    def validate(self, context):
-
-        is_blocked = self.block_service.is_account_blocked(
+    async def validate(self, context):
+        is_blocked = await self.block_service.is_account_blocked(
             context.customer_id
         )
 

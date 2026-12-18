@@ -17,6 +17,7 @@ from paylink.biller.api import admin_router as biller_admin_router
 from paylink.biller.api import customer_router as biller_customer_router
 from paylink.integrations.api import router as integrations_router
 from paylink.openapi import custom_openapi, tags_metadata
+from paylink.payments.routers.payment_router import router as payment_router
 from paylink.refund.api import router as refund_router
 from paylink.topup.api import router as topup_router
 from paylink.wallet.api import router as wallet_router
@@ -66,6 +67,7 @@ def create_app() -> FastAPI:
     application.include_router(biller_customer_router)
     application.include_router(biller_admin_router)
     application.include_router(wallet_router)
+    application.include_router(payment_router)
     application.include_router(topup_router)
     application.include_router(refund_router)
     application.include_router(integrations_router)

@@ -3,19 +3,16 @@ from paylink.payments.services.fraud_rules.base_rule import FraudRule
 
 
 class VelocityRule(FraudRule):
-
     def __init__(self, block_service):
         super().__init__()
         self.block_service = block_service
 
-    def validate(self, context):
-
+    async def validate(self, context):
         if context.recent_payment_count + 1 > context.velocity_limit:
-
-            self.block_service.block_account(
+            await self.block_service.block_account(
                 user_id=context.customer_id,
                 duration_minutes=context.block_duration_minutes,
-                reason="Exceeded payment velocity limit."
+                reason="Exceeded payment velocity limit.",
             )
 
             context.is_blocked = True

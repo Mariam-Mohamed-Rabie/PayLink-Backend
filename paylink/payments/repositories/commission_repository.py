@@ -1,16 +1,15 @@
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from paylink.payments.models.commission import Commission
 
 
 class CommissionRepository:
-
-    def __init__(self, session: Session):
+    def __init__(self, session: AsyncSession):
         self.session = session
 
-    def get_by_payment_id(
+    async def get_by_payment_id(
         self,
         payment_id: int,
     ) -> Commission | None:
@@ -18,11 +17,10 @@ class CommissionRepository:
             Commission.payment_id == payment_id
         )
 
-        return self.session.execute(
-            statement
-        ).scalar_one_or_none()
+        result = await self.session.execute(statement)
+        return result.scalar_one_or_none()
 
-    def create(self, commission: Commission) -> Commission:
+    async def create(self, commission: Commission) -> Commission:
         self.session.add(commission)
-        self.session.flush()
+        await self.session.flush()
         return commission

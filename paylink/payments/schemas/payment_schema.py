@@ -6,13 +6,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class PaymentCreate(BaseModel):
-    customer_id: int = Field(gt=0)
+    customer_id: int | None = Field(default=None, gt=0)
     agent_id: int | None = Field(default=None, gt=0)
     service_id: int = Field(gt=0)
     amount: Decimal = Field(gt=0)
     idempotency_key: str = Field(min_length=1)
     input_data: dict[str, str] = Field(default_factory=dict)
-
 
 class PaymentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)

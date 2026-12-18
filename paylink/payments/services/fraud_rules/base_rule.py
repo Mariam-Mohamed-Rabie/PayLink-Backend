@@ -3,7 +3,6 @@ from abc import ABC, abstractmethod
 
 
 class FraudRule(ABC):
-
     def __init__(self):
         self.next_rule = None
 
@@ -11,18 +10,17 @@ class FraudRule(ABC):
         self.next_rule = rule
         return rule
 
-    def check(self, context):
-
-        passed = self.validate(context)
+    async def check(self, context):
+        passed = await self.validate(context)
 
         if not passed:
             return False
 
         if self.next_rule:
-            return self.next_rule.check(context)
+            return await self.next_rule.check(context)
 
         return True
 
     @abstractmethod
-    def validate(self, context):
+    async def validate(self, context):
         pass
