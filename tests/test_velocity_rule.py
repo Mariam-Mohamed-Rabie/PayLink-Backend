@@ -1,10 +1,9 @@
 
 from decimal import Decimal
 
-from tests.mocks.mock_block_service import MockBlockService
-
 from app.modules.payments.services.fraud_context import FraudContext
 from app.modules.payments.services.fraud_rules.velocity_rule import VelocityRule
+from tests.mocks.mock_block_service import MockBlockService
 
 
 def create_context(recent_payment_count):

@@ -28,7 +28,7 @@ class Commission(Base):
     ForeignKey("USER.user_id"),
     nullable=False,
     )
-    
+
     commission_rate: Mapped[Decimal] = mapped_column(
         Numeric,
         nullable=False,

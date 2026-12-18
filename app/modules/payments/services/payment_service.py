@@ -99,7 +99,7 @@ class PaymentService:
 
         self._schedule_first_retry(payment, current_time)
 
-    
+
     def _release_wallet_hold(self, payment, state_context):
         try:
             release_result = self.wallet_client.release_hold(

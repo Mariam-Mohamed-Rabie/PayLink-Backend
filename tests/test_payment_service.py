@@ -849,8 +849,8 @@ def test_biller_timeout_schedules_first_retry(
 ):
     (
         service,
-        _repository, 
-        _biller_client, 
+        _repository,
+        _biller_client,
         _wallet,
         payment,
         input_data,
@@ -1051,7 +1051,7 @@ def test_retry_confirmed_completes_payment(
         payment.payment_reference
     )
     biller_client.submit_payment.assert_called_once()
-    wallet.release_hold.assert_not_called() 
+    wallet.release_hold.assert_not_called()
 def test_retry_rejected_releases_wallet_hold(
     promotion_dependencies,
     successful_wallet,
@@ -1096,8 +1096,8 @@ def test_retry_rejected_releases_wallet_hold(
         customer_id=payment.customer_id,
         payment_reference=payment.payment_reference,
     )
-    biller_client.submit_payment.assert_called_once()  
-    
+    biller_client.submit_payment.assert_called_once()
+
 def test_retry_limit_keeps_payment_unknown_for_reconciliation(
     promotion_dependencies,
     successful_wallet,
@@ -1136,7 +1136,7 @@ def test_retry_limit_keeps_payment_unknown_for_reconciliation(
 
     assert biller_client.query_payment.call_count == 3
     biller_client.submit_payment.assert_called_once()
-    wallet.release_hold.assert_not_called() 
+    wallet.release_hold.assert_not_called()
 
 def test_retry_rejected_when_wallet_release_fails(
     promotion_dependencies,
@@ -1195,7 +1195,7 @@ def test_commission_is_created_when_biller_confirms_payment(
     (
         service,
         _repository,
-        _biller, 
+        _biller,
         _wallet,
         payment,
         input_data,
@@ -1294,8 +1294,8 @@ def test_commission_is_not_created_when_payment_is_not_completed(
 
     (
         service,
-        _repository, 
-        _biller, 
+        _repository,
+        _biller,
         _wallet,
         payment,
         input_data,

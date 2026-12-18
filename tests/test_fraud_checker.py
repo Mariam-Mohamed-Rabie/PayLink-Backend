@@ -1,10 +1,9 @@
 
 from decimal import Decimal
 
-from tests.mocks.mock_block_service import MockBlockService
-
 from app.modules.payments.services.fraud_checker import FraudChecker
 from app.modules.payments.services.fraud_context import FraudContext
+from tests.mocks.mock_block_service import MockBlockService
 
 
 def create_context(amount="100", daily_total="0", recent_count=0):

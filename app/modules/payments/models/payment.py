@@ -92,8 +92,8 @@ class Payment(Base):
     failure_reason: Mapped[str | None] = mapped_column(
     String,
     nullable=True,
-    )   
-    
+    )
+
     retry_count: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

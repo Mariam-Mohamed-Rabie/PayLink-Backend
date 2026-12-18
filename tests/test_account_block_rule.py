@@ -1,12 +1,11 @@
 
 from decimal import Decimal
 
-from tests.mocks.mock_block_service import MockBlockService
-
 from app.modules.payments.services.fraud_context import FraudContext
 from app.modules.payments.services.fraud_rules.account_block_rule import (
     AccountBlockRule,
 )
+from tests.mocks.mock_block_service import MockBlockService
 
 
 def create_context():
