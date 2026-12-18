@@ -32,6 +32,11 @@ jobs:
         run: ruff check app tests
 
       - name: Run tests with coverage
+        env:
+          POSTGRES_DB: paylink_test
+          POSTGRES_USER: paylink_test
+          POSTGRES_PASSWORD: test_password
+          DATABASE_URL: sqlite://
         run: python -m pytest --cov=app --cov-report=term-missing --cov-fail-under=70 -v
 
       - name: Build Docker image
