@@ -1,0 +1,6 @@
+
+[tool.ruff.lint]
+ignore = ["B008"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["tests"]
