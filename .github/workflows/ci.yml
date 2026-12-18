@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   # 1. Lint, unit tests, integration tests and coverage.
-  t  test:
+  test:
     runs-on: ubuntu-latest
 
     services:
@@ -39,7 +39,7 @@ jobs:
       POSTGRES_PASSWORD: postgres
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
       PAYLINK_TEST_DB_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
