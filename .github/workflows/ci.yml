@@ -1,4 +1,4 @@
-name: PayLink CI
+name: PayLink CI/CD
 
 on:
   push:
@@ -6,9 +6,36 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces an older run that is still going.
+concurrency:
+  group: paylink-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
+  # 1. Lint, unit tests, integration tests and coverage.
   test:
     runs-on: ubuntu-latest
+
+    # Real PostgreSQL for the integration tests (they create and drop their own database).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PAYLINK_TEST_DB_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
     steps:
       - name: Checkout repository
@@ -18,26 +45,74 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install ruff
 
-      - name: Build application
-        run: python -m compileall -q app
+      - name: Compile all code
+        run: python -m compileall -q app paylink db scripts mock_servers
 
-      - name: Lint code
-        run: ruff check app tests
+      - name: Lint
+        run: ruff check app paylink tests db scripts mock_servers
 
-      - name: Run tests with coverage
-        env:
-          POSTGRES_DB: paylink_test
-          POSTGRES_USER: paylink_test
-          POSTGRES_PASSWORD: test_password
-          DATABASE_URL: sqlite://
-        run: python -m pytest --cov=app --cov-report=term-missing --cov-fail-under=70 -v
+      - name: Unit and integration tests with coverage
+        run: >-
+          python -m pytest
+          --cov=paylink --cov=app
+          --cov-report=term-missing --cov-report=xml
+          --cov-fail-under=70 -v
 
-      - name: Build Docker image
-        run: docker build -t paylink-api .
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml
+          if-no-files-found: ignore
+
+  # 2. Build every image and start the whole stack on a clean runner (from a clean clone).
+  stack:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create .env from the example (placeholder values, CI only)
+        run: cp .env.example .env
+
+      - name: Build images and start the stack
+        run: docker compose up -d --build --wait --wait-timeout 180
+
+      - name: Health check
+        run: bash scripts/healthcheck.sh
+
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose ps && docker compose logs --tail=100
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
+
+  # 3. Deploy to the team laptop, only for pushes to main.
+  #    Needs a self-hosted runner with the label "paylink" and Docker installed (see docs/deployment.md).
+  deploy:
+    needs: stack
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, paylink]
+    env:
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      PAYLINK_JWT_SECRET: ${{ secrets.PAYLINK_JWT_SECRET }}
+      PAYLINK_ELECTROCO_SIGNING_SECRET: ${{ secrets.PAYLINK_ELECTROCO_SIGNING_SECRET }}
+      PAYLINK_TOPUPNET_CALLBACK_SECRET: ${{ secrets.PAYLINK_TOPUPNET_CALLBACK_SECRET }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy (build, start, health check, automatic rollback on failure)
+        shell: bash
+        run: bash scripts/deploy.sh
