@@ -1,33 +1,15 @@
 
 """Background handler for payment events and customer notifications."""
 
-import asyncio
 import json
-import logging
 from uuid import UUID
 
 from sqlalchemy import text
 
-logger = logging.getLogger(__name__)
-
-_background_tasks: set[asyncio.Task] = set()
-
 
 def build_notification_handler(session_factory, notification_service):
     async def handle(event):
-        task = asyncio.create_task(
-            _process_event(event, session_factory, notification_service)
-        )
-        _background_tasks.add(task)
-
-        def finish(completed_task):
-            _background_tasks.discard(completed_task)
-            try:
-                completed_task.result()
-            except Exception:
-                logger.exception("Payment notification processing failed")
-
-        task.add_done_callback(finish)
+        await _process_event(event, session_factory, notification_service)
 
     return handle
 
@@ -81,10 +63,23 @@ async def _process_event(event, session_factory, notification_service):
             },
         )
 
-        if result.scalar_one_or_none() is None:
-            return
-
+        event_inserted = result.scalar_one_or_none() is not None
         await session.commit()
+
+        if not event_inserted:
+            existing_result = await session.execute(
+                text("""
+                    SELECT processed_at
+                    FROM payment_events
+                    WHERE event_id = :event_id
+                """),
+                {"event_id": event_id},
+            )
+
+            existing_event = existing_result.mappings().first()
+
+            if existing_event is None or existing_event["processed_at"] is not None:
+                return
 
         customer_result = await session.execute(
             text("SELECT phone, email FROM users WHERE id = :customer_id"),
@@ -111,9 +106,15 @@ async def _process_event(event, session_factory, notification_service):
                         customer_id, payment_ref, channel,
                         recipient, message, status, attempts, max_attempts
                     )
-                    VALUES (
+                    SELECT
                         :customer_id, :payment_ref, :channel,
                         :recipient, :message, 'pending', 0, 4
+                    WHERE NOT EXISTS (
+                        SELECT 1
+                        FROM notifications
+                        WHERE customer_id = :customer_id
+                        AND payment_ref = :payment_ref
+                        AND channel = :channel
                     )
                     RETURNING id
                 """),
@@ -125,7 +126,11 @@ async def _process_event(event, session_factory, notification_service):
                     "message": messages[status],
                 },
             )
-            notification_id = insert_result.scalar_one()
+            notification_id = insert_result.scalar_one_or_none()
+
+            if notification_id is None:
+                continue
+
             await session.commit()
 
             delivery = await notification_service.notify(
