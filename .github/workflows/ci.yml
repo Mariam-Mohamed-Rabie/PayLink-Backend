@@ -10,6 +10,24 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    # Real PostgreSQL for the integration tests (they create and drop their own database).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PAYLINK_TEST_DB_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -18,21 +36,21 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install ruff
 
       - name: Build application
-        run: python -m compileall -q app
+        run: python -m compileall -q app paylink db scripts
 
       - name: Lint code
-        run: ruff check app tests
+        run: ruff check app paylink tests db scripts
 
       - name: Run tests with coverage
-        run: python -m pytest --cov=app --cov-report=term-missing --cov-fail-under=70 -v
+        run: python -m pytest --cov=paylink --cov=app --cov-report=term-missing --cov-fail-under=70 -v
 
       - name: Build Docker image
         run: docker build -t paylink-api .
