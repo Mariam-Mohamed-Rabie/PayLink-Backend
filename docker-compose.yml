@@ -1,32 +1,124 @@
+# PayLink local stack: API + PostgreSQL + the three mock billers.
+#
+#   cp .env.example .env
+#   docker compose up --build
+#
+# Secrets come from .env (or the environment). Nothing secret is written in this file.
+name: paylink
+
+x-mock: &mock
+  restart: unless-stopped
+  networks: [paylink]
 
 services:
-  app:
-    build: .
-    container_name: paylink_app
-    ports:
-      - "8000:8000"
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-paylink_user}:${POSTGRES_PASSWORD:-change_this_local_password}@db:5432/${POSTGRES_DB:-paylink_db}
-    depends_on:
-      db:
-        condition: service_healthy
-
   db:
     image: postgres:16
     container_name: paylink_db
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-paylink_db}
       POSTGRES_USER: ${POSTGRES_USER:-paylink_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_local_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      # PostgreSQL runs every *.sql here, in name order, ONLY when the data volume is empty.
+      - ./migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-paylink_user} -d ${POSTGRES_DB:-paylink_db}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+    networks: [paylink]
+
+  mock-electroco:
+    <<: *mock
+    build:
+      context: .
+      dockerfile: mock_servers/Dockerfile
+      args:
+        MOCK: electroco
+    image: paylink-mock-electroco:${PAYLINK_IMAGE_TAG:-current}
+    container_name: paylink_mock_electroco
+    environment:
+      PORT: "8001"
+      MOCK_ELECTROCO_SIGNING_SECRET: ${PAYLINK_ELECTROCO_SIGNING_SECRET:?set PAYLINK_ELECTROCO_SIGNING_SECRET in .env}
+    ports:
+      - "8001:8001"
+
+  mock-aquaco:
+    <<: *mock
+    build:
+      context: .
+      dockerfile: mock_servers/Dockerfile
+      args:
+        MOCK: aquaco
+    image: paylink-mock-aquaco:${PAYLINK_IMAGE_TAG:-current}
+    container_name: paylink_mock_aquaco
+    environment:
+      PORT: "8002"
+    ports:
+      - "8002:8002"
+
+  mock-topupnet:
+    <<: *mock
+    build:
+      context: .
+      dockerfile: mock_servers/Dockerfile
+      args:
+        MOCK: topupnet
+    image: paylink-mock-topupnet:${PAYLINK_IMAGE_TAG:-current}
+    container_name: paylink_mock_topupnet
+    environment:
+      PORT: "8003"
+      MOCK_TOPUPNET_CALLBACK_SECRET: ${PAYLINK_TOPUPNET_CALLBACK_SECRET:?set PAYLINK_TOPUPNET_CALLBACK_SECRET in .env}
+    ports:
+      - "8003:8003"
+
+  app:
+    build: .
+    # The deploy script tags images with this name; rollback re-points "current" to "previous".
+    image: paylink-app:${PAYLINK_IMAGE_TAG:-current}
+    container_name: paylink_app
+    restart: unless-stopped
+    environment:
+      PAYLINK_DB_URL: postgresql+asyncpg://${POSTGRES_USER:-paylink_user}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-paylink_db}
+      PAYLINK_JWT_SECRET: ${PAYLINK_JWT_SECRET:?set PAYLINK_JWT_SECRET in .env}
+      # Biller integration (service names resolve inside the compose network).
+      PAYLINK_ELECTROCO_BASE_URL: http://mock-electroco:8001
+      PAYLINK_ELECTROCO_API_VERSION: ${PAYLINK_ELECTROCO_API_VERSION:-v1}
+      PAYLINK_ELECTROCO_SIGNING_SECRET: ${PAYLINK_ELECTROCO_SIGNING_SECRET}
+      PAYLINK_AQUACO_BASE_URL: http://mock-aquaco:8002
+      PAYLINK_TOPUPNET_BASE_URL: http://mock-topupnet:8003
+      PAYLINK_TOPUPNET_CALLBACK_URL: http://app:8000/integrations/topupnet/callback
+      PAYLINK_TOPUPNET_CALLBACK_SECRET: ${PAYLINK_TOPUPNET_CALLBACK_SECRET}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      mock-electroco:
+        condition: service_healthy
+      mock-aquaco:
+        condition: service_healthy
+      mock-topupnet:
+        condition: service_healthy
+    networks: [paylink]
+
+  # Optional one-shot: load demo data.   docker compose run --rm seed
+  seed:
+    profiles: ["seed"]
+    image: paylink-app:${PAYLINK_IMAGE_TAG:-current}
+    command: ["python", "-m", "db.seed.seed"]
+    environment:
+      PAYLINK_DB_URL: postgresql+asyncpg://${POSTGRES_USER:-paylink_user}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-paylink_db}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [paylink]
+
+networks:
+  paylink:
 
 volumes:
   postgres_data:

@@ -1,0 +1,11 @@
+target-version = "py312"
+line-length = 120
+extend-exclude = ["migrations"]
+
+[lint]
+# Real bugs and style basics: pyflakes (F), pycodestyle errors (E, W), import order (I).
+select = ["E", "F", "W", "I"]
+
+[lint.per-file-ignores]
+# Tests keep long one-line asserts and parametrize tables readable.
+"tests/**" = ["E501"]
