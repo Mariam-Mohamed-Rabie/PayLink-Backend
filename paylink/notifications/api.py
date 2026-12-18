@@ -10,15 +10,14 @@ from paylink.accounts.domain import Role
 from paylink.db import get_session
 from paylink.notifications.providers import (
     MockEmailProvider,
-    MockSMSProvider,
     MockPushProvider,
+    MockSMSProvider,
 )
 from paylink.notifications.schemas import (
     NotificationCreate,
     NotificationResponse,
 )
 from paylink.notifications.service import NotificationService
-
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 

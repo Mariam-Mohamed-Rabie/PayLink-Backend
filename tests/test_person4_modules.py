@@ -72,6 +72,7 @@ def test_reconciliation():
 
 def test_reconciliation_payment_status_cases():
     from uuid import uuid4
+
     from paylink.reconciliation.service import reconcile
 
     failed_ref = uuid4()
