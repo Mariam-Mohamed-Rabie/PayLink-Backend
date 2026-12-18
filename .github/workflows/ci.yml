@@ -1,4 +1,4 @@
-nname: PayLink CI/CD
+name: PayLink CI/CD
 
 on:
   push:
