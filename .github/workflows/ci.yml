@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   # 1. Lint, unit tests, integration tests and coverage.
-  test:
+test:
     runs-on: ubuntu-latest
 
     services:
