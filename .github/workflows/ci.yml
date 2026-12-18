@@ -19,6 +19,12 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    env:
+      POSTGRES_DB: paylink_test
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
     # Real PostgreSQL for the integration tests (they create and drop their own database).
     services:
       postgres:
