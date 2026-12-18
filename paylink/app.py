@@ -19,7 +19,8 @@ from paylink.openapi import custom_openapi, tags_metadata
 from paylink.refund.api import router as refund_router
 from paylink.topup.api import router as topup_router
 from paylink.wallet.api import router as wallet_router
-
+from paylink.reconciliation.api import router as reconciliation_router
+from paylink.notifications.api import router as notifications_router
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -67,6 +68,8 @@ def create_app() -> FastAPI:
     application.include_router(wallet_router)
     application.include_router(topup_router)
     application.include_router(refund_router)
+    application.include_router(reconciliation_router)
+    application.include_router(notifications_router)
 
     @application.get(
         "/health",

@@ -6,7 +6,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-paylink_user}:${POSTGRES_PASSWORD:-change_this_local_password}@db:5432/${POSTGRES_DB:-paylink_db}
+      PAYLINK_DB_URL: postgresql+asyncpg://${POSTGRES_USER:-paylink_user}:${POSTGRES_PASSWORD:-change_this_local_password}@db:5432/${POSTGRES_DB:-paylink_db}
     depends_on:
       db:
         condition: service_healthy
