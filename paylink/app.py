@@ -16,8 +16,10 @@ from paylink.accounts.api import accounts_router, auth_router
 from paylink.biller.api import admin_router as biller_admin_router
 from paylink.biller.api import customer_router as biller_customer_router
 from paylink.integrations.api import router as integrations_router
+from paylink.integrations.api import set_payment_result_handler
 from paylink.notifications.api import router as notifications_router
 from paylink.openapi import custom_openapi, tags_metadata
+from paylink.payments.callback import apply_biller_callback
 from paylink.payments.routers.payment_router import router as payment_router
 from paylink.reconciliation.api import router as reconciliation_router
 from paylink.refund.api import router as refund_router
@@ -75,6 +77,9 @@ def create_app() -> FastAPI:
     application.include_router(integrations_router)
     application.include_router(reconciliation_router)
     application.include_router(notifications_router)
+
+    # Final results of asynchronous billers (TopUpNet) arrive through this route.
+    set_payment_result_handler(apply_biller_callback)
 
     @application.get(
         "/health",

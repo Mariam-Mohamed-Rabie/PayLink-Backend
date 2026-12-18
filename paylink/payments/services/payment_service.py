@@ -370,8 +370,9 @@ class PaymentService:
 
         elif biller_result.outcome == PaymentOutcome.REFUSED:
             payment.failure_reason = (
-                biller_result.error
-                or "Biller rejected the payment."
+                biller_result.error.message
+                if biller_result.error is not None
+                else "Biller rejected the payment."
             )
 
             await self._record_state_transition(
@@ -401,6 +402,50 @@ class PaymentService:
             )
 
         return payment
+
+    async def apply_biller_result(self, result):
+        """Apply a late result (TopUpNet callback) to a payment waiting at the biller.
+
+        Returns True if the result was applied. A payment that is no longer
+        waiting (already finished, or unknown reference) is left alone, so a
+        duplicate callback changes nothing.
+        """
+        payment = await self.payment_repository.get_by_reference(
+            str(result.payment_ref)
+        )
+
+        if payment is None:
+            return False
+
+        if payment.status != PaymentStatus.SENT_TO_BILLER.value:
+            return False
+
+        now = datetime.now(timezone.utc)
+        state_context = PaymentStateContext(payment)
+
+        if result.outcome == PaymentOutcome.CONFIRMED:
+            await self._complete_confirmed_payment(payment, state_context, now)
+
+        elif result.outcome == PaymentOutcome.REFUSED:
+            payment.failure_reason = (
+                result.error.message
+                if result.error is not None
+                else "Biller rejected the payment."
+            )
+
+            await self._record_state_transition(
+                payment,
+                state_context,
+                PaymentEvent.BILLER_REFUSED,
+            )
+
+            await self._release_wallet_hold(payment, state_context)
+            payment.next_retry_at = None
+
+        else:
+            return False
+
+        return True
 
     async def check_payment_status(self, payment, current_time=None):
         now = current_time or datetime.now(timezone.utc)
@@ -443,8 +488,9 @@ class PaymentService:
 
         elif biller_result.outcome == PaymentOutcome.REFUSED:
             payment.failure_reason = (
-                biller_result.error
-                or "Biller rejected the payment."
+                biller_result.error.message
+                if biller_result.error is not None
+                else "Biller rejected the payment."
             )
 
             await self._record_state_transition(
